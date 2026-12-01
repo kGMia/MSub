@@ -72,7 +72,21 @@ struct ContentView: View {
     @State private var translationMode: TranslationOutputMode = .replace
     @State private var translationErrorMessage: String?
     @State private var isTranslating = false
+    @State private var isLipReadingSheetPresented = false
+    @State private var lipReadingRangeMode: LipReadingRangeMode = .manual
+    @State private var lipReadingStartText = "0.0"
+    @State private var lipReadingEndText = "15.0"
+    @State private var lipReadingLipSplit = true
+    @State private var lipReadingTargetUtterance = 6.0
+    @State private var lipReadingBeamSize = 40
+    @State private var lipReadingMergeMode: LipReadingMergeMode = .merge
+    @State private var isLipReadingRunning = false
+    @State private var lipReadingStatusMessage: String?
+    @State private var lipReadingErrorMessage: String?
+    @State private var lipReadingSidecarStatus: LipReadingStatusResponse?
+    @State private var isCheckingLipReadingSidecar = false
     @State private var translationUndo = TranslationUndoCoordinator()
+    @State private var lipReadingUndo = TranslationUndoCoordinator()
     @State private var timingUndo = TranslationUndoCoordinator()
     @State private var cueListUndo = CueListUndoCoordinator()
     @State private var cueListEditBurst: (slotID: UUID, cueID: SubtitleCue.ID, field: String, time: TimeInterval)?
@@ -168,8 +182,9 @@ struct ContentView: View {
     private static let unsavedCustomPresetTag = "custom:unsaved"
     private static let builtInPresetTagPrefix = "builtin:"
     private static let savedCustomPresetTagPrefix = "custom:"
-    private let visibleASREngines: [ASREngine] = [.fireredasr2, .sensevoice, .funasr, .qwen3, .mimo, .mega, .apple]
+    private let visibleASREngines: [ASREngine] = [.fireredasr2, .sensevoice, .qwen3, .mimo, .apple]
     private let visibleVADEngines: [VADEngine] = [.pyannoteMLX, .firered, .energy]
+    private let visibleSpeakerLabelingEngines: [SpeakerLabelingEngine] = [.acoustic, .coreml, .eres2netv2]
     private let visibleSpeakerClusteringMethods: [SpeakerClusteringMethod] = [.spectral, .incremental]
     private let visibleAudioEventFilterTypes: [AudioEventFilterType] = [.all, .nonLexical, .nonSpeech, .repetition, .lowSpeech]
     private let visibleAudioEventFilterPresets: [AudioEventFilterPreset] = [.balanced, .strict, .broad]
@@ -247,6 +262,7 @@ struct ContentView: View {
             if let config = api.cachedConfig() {
                 settings.apply(config: config)
                 settings.registerLocalQwenVariant(backend.localJapaneseQwenVariant())
+                settings.registerLocalMiMoVariant(backend.localMiMoBF16Variant())
                 connectionState = backend.isRunning ? .connected : .disconnected
                 // Python-only recognition still needs a server. Start it while the
                 // user selects media, rather than adding startup to the first job.
@@ -323,6 +339,32 @@ struct ContentView: View {
                     isTranslationSheetPresented = false
                     startTranslationFromSheet()
                 }
+            )
+        }
+        .sheet(isPresented: $isLipReadingSheetPresented) {
+            LipReadingSheet(
+                language: language,
+                fileName: activeSlot?.url.lastPathComponent ?? "",
+                mediaDuration: timelineDuration(for: activeSlot),
+                rangeMode: $lipReadingRangeMode,
+                startText: $lipReadingStartText,
+                endText: $lipReadingEndText,
+                lipSplit: $lipReadingLipSplit,
+                targetUtterance: $lipReadingTargetUtterance,
+                beamSize: $lipReadingBeamSize,
+                mergeMode: $lipReadingMergeMode,
+                sidecarStatus: lipReadingSidecarStatus,
+                isCheckingSidecar: isCheckingLipReadingSidecar,
+                isRunning: isLipReadingRunning,
+                statusMessage: lipReadingStatusMessage,
+                errorMessage: lipReadingErrorMessage,
+                onRefreshSidecar: { Task { await refreshLipReadingSidecarStatus() } },
+                onCopyStartCommand: { cmd in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(cmd, forType: .string)
+                },
+                onCancel: { isLipReadingSheetPresented = false },
+                onConfirm: { Task { await runLipReadingFromSheet() } }
             )
         }
         .sheet(isPresented: $isSaveCustomPresetSheetPresented) {
@@ -648,49 +690,6 @@ struct ContentView: View {
         case "\u{1F3AD}": return .pink        // 🎭 other
         default: return .secondary
         }
-    }
-
-    private func chipSectionTitle(hasEmotions: Bool, hasTerms: Bool) -> String {
-        switch (hasEmotions, hasTerms) {
-        case (true, true):
-            return t("media.emotionAndTerms")
-        case (true, false):
-            return t("media.emotionStats")
-        default:
-            return t("media.frequentTerms")
-        }
-    }
-
-    private func emotionRatioPill(_ emotion: SubtitleEmotionFrequency) -> some View {
-        let isSelected = selectedFrequentTerm == emotion.emoji
-        let percent = percentageText(emotion.ratio)
-        return Button {
-            if isSelected {
-                selectedFrequentTerm = nil
-            } else {
-                selectedFrequentTerm = emotion.emoji
-            }
-        } label: {
-            HStack(spacing: 3) {
-                Text(emotion.emoji)
-                    .font(.caption2)
-                Text(percent)
-                    .font(.caption2.monospacedDigit())
-            }
-            .lineLimit(1)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
-            .background(
-                isSelected ? AnyShapeStyle(Color.orange.opacity(0.32)) : AnyShapeStyle(Color.orange.opacity(0.12)),
-                in: Capsule()
-            )
-            .overlay(
-                Capsule().stroke(Color.orange.opacity(isSelected ? 0.6 : 0.18), lineWidth: 1)
-            )
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help("\(emotion.emoji) \(emotion.count) (\(percent))")
     }
 
     private func frequentTermPill(_ term: SubtitleTermFrequency) -> some View {
@@ -1144,90 +1143,6 @@ struct ContentView: View {
         return formatter.string(fromByteCount: Int64(bytes))
     }
 
-    private var statusCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: statusSystemImage)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(statusTint)
-                    .frame(width: 22, height: 22)
-                    .background(statusTint.opacity(0.15), in: Circle())
-
-                Text(statusLine)
-                    .font(.callout.monospacedDigit())
-                    .lineLimit(2)
-
-                Spacer(minLength: 8)
-
-                if isProcessing {
-                    Button {
-                        togglePauseProcessing()
-                    } label: {
-                        Label(t(pauseResumeLabelKey), systemImage: pauseResumeSystemImage)
-                    }
-                    .buttonStyle(.borderless)
-                    .tint(pauseResumeTint)
-                    .disabled(isPauseResumeRequestInFlight)
-                }
-
-                if isProcessing || isSaving {
-                    MSubSpinner()
-                        .controlSize(.small)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
-            .animation(.easeInOut(duration: 0.2), value: isProcessing || isSaving)
-
-            ProgressView(value: min(max(aggregateProgress, 0), 1))
-                .progressViewStyle(.linear)
-                .tint(statusTint)
-                .animation(.easeInOut(duration: 0.25), value: aggregateProgress)
-                .animation(.easeInOut(duration: 0.25), value: statusTint)
-
-            if let processingSummary {
-                Text(processingSummary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            if let slot = activeSlot, let lastOutputPath = slot.lastOutputPath {
-                Text(lastOutputPath)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-            } else if !backend.lastLog.isEmpty {
-                Text(backend.lastLog)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-            }
-
-            if let details = activeFailureDetails {
-                HStack(spacing: 8) {
-                    Button {
-                        failureDetails = details
-                    } label: {
-                        Label(t("failure.showDetails"), systemImage: "doc.text.magnifyingglass")
-                    }
-
-                    Button {
-                        exportFailureLog(details)
-                    } label: {
-                        Label(t("failure.exportLog"), systemImage: "square.and.arrow.down")
-                    }
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .msubPanel(cornerRadius: 14)
-    }
-
     private var statusSystemImage: String {
         let key = activeSlot?.statusKey ?? "status.ready"
         switch key {
@@ -1276,14 +1191,15 @@ struct ContentView: View {
 
                 if settings.effectiveASREngine != .apple {
                     stackedField(t("settings.model"), help: modelHelpText()) {
-                        HStack(spacing: 6) {
+                        HStack(alignment: .center, spacing: 6) {
                             if !settings.availableModelVariants.isEmpty {
                                 Menu {
                                     ForEach(settings.availableModelVariants) { variant in
                                         Button(variant.title) { settings.selectModelVariant(variant) }
                                     }
                                 } label: {
-                                    Image(systemName: "list.bullet")
+                                    Text(settings.availableModelVariants.first(where: { $0.repo == settings.model || $0.localModel == settings.model })?.title ?? t("settings.model"))
+                                        .lineLimit(1)
                                 }
                                 .controlSize(.small)
                                 .accessibilityLabel(t("settings.model"))
@@ -1291,6 +1207,8 @@ struct ContentView: View {
                             }
                             TextField("", text: $settings.model)
                                 .textFieldStyle(.roundedBorder)
+                                .labelsHidden()
+                                .controlSize(.small)
                                 .onChange(of: settings.model) { _, _ in
                                     settings.modelPathDidChange()
                                 }
@@ -1342,7 +1260,7 @@ struct ContentView: View {
 
             Section(t("settings.segmentation")) {
                 stackedField(t("settings.preset"), help: t("help.preset")) {
-                    HStack(spacing: 8) {
+                    HStack(alignment: .center, spacing: 6) {
                         Picker("", selection: presetSelectionBinding) {
                             Text(t("preset.custom"))
                                 .tag(Self.unsavedCustomPresetTag)
@@ -1359,6 +1277,7 @@ struct ContentView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .controlSize(.small)
 
                         if isUnsavedCustomPreset {
                             Button {
@@ -1477,6 +1396,13 @@ struct ContentView: View {
                         parameterLabel(t("settings.useITN"), help: t("help.useITN"))
                     }
                     .toggleStyle(.switch)
+
+                    stackedField(t("settings.asrContext"), help: t("help.asrContext")) {
+                        TextField("", text: $settings.asrContext)
+                            .textFieldStyle(.roundedBorder)
+                            .labelsHidden()
+                            .controlSize(.small)
+                    }
                 } else if settings.usesQwenGenerationControls {
                     if settings.isQwen3Active {
                         Toggle(t("settings.nativeQwen"), isOn: $settings.nativeQwenEnabled)
@@ -1502,6 +1428,8 @@ struct ContentView: View {
                     stackedField(t("settings.asrContext"), help: t("help.asrContext")) {
                         TextField("", text: $settings.asrContext)
                             .textFieldStyle(.roundedBorder)
+                            .labelsHidden()
+                            .controlSize(.small)
                     }
                     if settings.isFunASRActive {
                         Toggle(isOn: $settings.senseVoiceUseITN) {
@@ -1534,6 +1462,12 @@ struct ContentView: View {
                     }
                     .toggleStyle(.switch)
                 } else {
+                    stackedField(t("settings.asrContext"), help: t("help.asrContext")) {
+                        TextField("", text: $settings.asrContext)
+                            .textFieldStyle(.roundedBorder)
+                            .labelsHidden()
+                            .controlSize(.small)
+                    }
                     stepperField(t("settings.beam"), value: $settings.beamSize, in: 1...8, help: t("help.beam"))
                 }
 
@@ -1548,15 +1482,18 @@ struct ContentView: View {
                     .toggleStyle(.switch)
                     if settings.senseVoiceRichInfo && !settings.isSenseVoiceActive {
                         stackedField(t("settings.emotionModel"), help: t("help.emotionModel")) {
-                            HStack(spacing: 8) {
+                            HStack(alignment: .center, spacing: 6) {
                                 TextField("", text: $settings.emotionModel)
                                     .textFieldStyle(.roundedBorder)
+                                    .labelsHidden()
+                                    .controlSize(.small)
                                 Button {
                                     chooseEmotionModelDirectory()
                                 } label: {
                                     Image(systemName: "folder")
                                 }
                                 .buttonStyle(.bordered)
+                                .controlSize(.small)
                                 .help(t("action.chooseModelFolder"))
                                 Button {
                                     useRemoteEmotionModel()
@@ -1564,6 +1501,7 @@ struct ContentView: View {
                                     Image(systemName: "icloud.and.arrow.down")
                                 }
                                 .buttonStyle(.bordered)
+                                .controlSize(.small)
                                 .help(t("action.useRemoteModel"))
                             }
                         }
@@ -1595,7 +1533,7 @@ struct ContentView: View {
                 if settings.diarizeSpeakers {
                     stackedField(t("settings.speakerLabelingEngine"), help: t("help.speakerLabelingEngine")) {
                         Picker("", selection: $settings.speakerLabelingEngine) {
-                            ForEach(SpeakerLabelingEngine.allCases) { engine in
+                            ForEach(visibleSpeakerLabelingEngines) { engine in
                                 Text(speakerLabelingEngineTitle(engine)).tag(engine)
                             }
                         }
@@ -1612,29 +1550,26 @@ struct ContentView: View {
                     }
                     if settings.speakerLabelingEngine == .eres2netv2 {
                         stackedField(t("settings.speakerRecognitionModel"), help: t("help.speakerRecognitionModel")) {
-                            HStack(alignment: .center, spacing: 8) {
+                            HStack(alignment: .center, spacing: 6) {
                                 TextField("", text: $settings.speakerRecognitionModel)
                                     .textFieldStyle(.roundedBorder)
-                                    .frame(height: 22)
+                                    .labelsHidden()
+                                    .controlSize(.small)
                                 Button {
                                     chooseSpeakerRecognitionModelDirectory()
                                 } label: {
                                     Image(systemName: "folder")
-                                        .frame(width: 14, height: 14)
                                 }
                                 .buttonStyle(.bordered)
-                                .controlSize(.regular)
-                                .frame(height: 22)
+                                .controlSize(.small)
                                 .help(t("action.chooseModelFolder"))
                                 Button {
                                     useRemoteSpeakerRecognitionModel()
                                 } label: {
                                     Image(systemName: "icloud.and.arrow.down")
-                                        .frame(width: 14, height: 14)
                                 }
                                 .buttonStyle(.bordered)
-                                .controlSize(.regular)
-                                .frame(height: 22)
+                                .controlSize(.small)
                                 .help(t("action.useRemoteModel"))
                             }
                         }
@@ -2688,6 +2623,15 @@ struct ContentView: View {
                     .font(.headline)
                 Spacer()
                 Button {
+                    presentLipReadingSheet()
+                } label: {
+                    Label(language == .zh ? "唇语补全" : "Lip Reading", systemImage: "mouth")
+                }
+                .labelStyle(.iconOnly)
+                .disabled(activeSlot == nil || !(activeSlot.map(isVideoSlot) ?? false) || isLipReadingRunning || isProcessing || isSaving)
+                .help(language == .zh ? "中文唇语补全 (LipCN)" : "Chinese Lip Reading (LipCN)")
+
+                Button {
                     translateActiveSubtitle()
                 } label: {
                     Label(t("translation.translate"), systemImage: "character.bubble")
@@ -3222,10 +3166,9 @@ struct ContentView: View {
     private func registerTimingUndoStep(slotID: UUID, cues: [SubtitleCue]) {
         cueListEditBurst = nil
         guard let undoManager else { return }
-        undoManager.registerUndo(withTarget: timingUndo) { coordinator in
+        SubtitleEditHistory.register(manager: undoManager, target: timingUndo, title: t("undo.adjustTiming")) { coordinator in
             coordinator.restore(slotID: slotID, cues: cues)
         }
-        undoManager.setActionName(t("undo.adjustTiming"))
     }
 
     private func shiftSelectedCues(by seconds: Double, ids: Set<SubtitleCue.ID>) {
@@ -3286,9 +3229,9 @@ struct ContentView: View {
 
     private func registerCueListSnapshot(_ snapshot: CueListUndoSnapshot, action: String) {
         guard let undoManager else { return }
-        undoManager.levelsOfUndo = 80
-        undoManager.registerUndo(withTarget: cueListUndo) { $0.restore(snapshot, action: action) }
-        undoManager.setActionName(t(action))
+        SubtitleEditHistory.register(manager: undoManager, target: cueListUndo, title: t(action)) {
+            $0.restore(snapshot, action: action)
+        }
     }
 
     private func registerCueListEdit(_ action: String, cueID: SubtitleCue.ID? = nil, field: String = "") {
@@ -3488,13 +3431,6 @@ struct ContentView: View {
 
     private func modelHelpText() -> String {
         t("help.model")
-    }
-
-    private func modelStatusText() -> String? {
-        guard let info = settings.currentModelInfo else { return nil }
-        let availability = info.localModelAvailable ? t("model.localAvailable") : t("model.localMissing")
-        let supports = info.supports.map(supportTitle).joined(separator: t("list.separator"))
-        return String(format: t("model.status"), info.title, availability, supports)
     }
 
     private func modelProfileStrip(for engine: ASREngine) -> some View {
@@ -3760,11 +3696,12 @@ struct ContentView: View {
     private func numericField(_ title: String, value: Binding<Double>, suffix: String, help: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             parameterLabel(title, help: help)
-            HStack(spacing: 6) {
+            HStack(alignment: .center, spacing: 6) {
                 TextField(title, value: value, format: .number.precision(.fractionLength(2)))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .labelsHidden()
+                    .controlSize(.small)
                 if !suffix.isEmpty {
                     Text(suffix)
                         .font(.caption.monospaced())
@@ -3785,7 +3722,7 @@ struct ContentView: View {
                 value.wrappedValue = min(max(newValue, range.lowerBound), range.upperBound)
             }
         )
-        return HStack(spacing: 6) {
+        return HStack(alignment: .center, spacing: 6) {
             parameterLabel(title, help: help)
             Spacer(minLength: 4)
             TextField("", value: clampedValue, format: .number)
@@ -3793,12 +3730,13 @@ struct ContentView: View {
                 .font(.caption.monospacedDigit())
                 .multilineTextAlignment(.trailing)
                 .labelsHidden()
+                .controlSize(.small)
                 .frame(width: 64)
                 .contentTransition(.numericText())
                 .animation(.smooth(duration: 0.18), value: value.wrappedValue)
             Stepper("", value: clampedValue, in: range)
                 .labelsHidden()
-                .controlSize(.mini)
+                .controlSize(.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -3864,6 +3802,129 @@ struct ContentView: View {
     }
 
     // MARK: - Translation
+
+    func presentLipReadingSheet() {
+        guard let slot = activeSlot, isVideoSlot(slot) else { return }
+        let total = timelineDuration(for: slot)
+        if let clip = normalizedClipRange(for: slot) {
+            lipReadingRangeMode = .manual
+            lipReadingStartText = String(format: "%.2f", clip.start)
+            lipReadingEndText = String(format: "%.2f", clip.end)
+        } else {
+            let cur = max(0, playback.currentTime)
+            let end = total > 0 ? min(total, cur + 15.0) : cur + 15.0
+            lipReadingStartText = String(format: "%.1f", cur)
+            lipReadingEndText = String(format: "%.1f", max(cur + 1.0, end))
+        }
+        lipReadingErrorMessage = nil
+        lipReadingStatusMessage = nil
+        isLipReadingSheetPresented = true
+        Task { await refreshLipReadingSidecarStatus() }
+    }
+
+    @MainActor
+    private func refreshLipReadingSidecarStatus() async {
+        guard !isCheckingLipReadingSidecar else { return }
+        isCheckingLipReadingSidecar = true
+        defer { isCheckingLipReadingSidecar = false }
+        let isReady = await ensureBackendReady(timeout: 15.0)
+        guard isReady else {
+            lipReadingSidecarStatus = nil
+            return
+        }
+        lipReadingSidecarStatus = try? await api.fetchLipReadingStatus()
+    }
+
+    @MainActor
+    private func runLipReadingFromSheet() async {
+        guard !isLipReadingRunning, files.indices.contains(activeIndex) else { return }
+        let slotIndex = activeIndex
+        let slot = files[slotIndex]
+        isLipReadingRunning = true
+        lipReadingErrorMessage = nil
+        lipReadingStatusMessage = language == .zh ? "正在启动本地后端与 LipCN 嘴部追踪…" : "Starting backend & LipCN lip tracking…"
+        defer { isLipReadingRunning = false }
+
+        await NativeQwenService.shared.release()
+        let isReady = await ensureBackendReady(timeout: 25.0)
+        guard isReady else {
+            lipReadingErrorMessage = backend.message
+            return
+        }
+
+        let request = LipReadingRequest(
+            inputPath: slot.url.path,
+            autoSilence: lipReadingRangeMode == .autoSilence,
+            start: lipReadingRangeMode == .manual ? lipReadingStartText.trimmingCharacters(in: .whitespaces) : nil,
+            end: lipReadingRangeMode == .manual ? lipReadingEndText.trimmingCharacters(in: .whitespaces) : nil,
+            lipSplit: lipReadingLipSplit,
+            targetUtterance: max(2.0, lipReadingTargetUtterance),
+            beamSize: lipReadingBeamSize,
+            ctcWeight: 0.1,
+            reverseWeight: 0.3,
+            topK: 3
+        )
+
+        do {
+            lipReadingStatusMessage = language == .zh ? "正在执行 CNVSRC 2025 唇语解码…" : "Decoding with CNVSRC 2025…"
+            let response = try await api.runLipReading(request)
+            let newCues: [SubtitleCue] = response.results.compactMap { item in
+                let primary = (item.refinedText?.isEmpty == false ? item.refinedText : item.selectedText)
+                    ?? item.greedyDraft ?? ""
+                let cleaned = primary.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !cleaned.isEmpty else { return nil }
+                let cands = (item.candidates ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                return SubtitleCue(
+                    index: 0,
+                    start: item.start,
+                    end: max(item.start + 0.2, item.end),
+                    text: cleaned,
+                    confidence: nil,
+                    speaker: nil,
+                    source: "lip_reading",
+                    alternatives: cands.isEmpty ? nil : cands
+                )
+            }
+
+            guard !newCues.isEmpty else {
+                lipReadingErrorMessage = language == .zh
+                    ? "未识别出有效唇语内容（可能无人脸、闭嘴或静音区间为空）。"
+                    : "No valid lip-reading cues recognized (face missing or lips static)."
+                return
+            }
+
+            guard let refreshedIndex = files.firstIndex(where: { $0.id == slot.id }) else { return }
+            let beforeCues = files[refreshedIndex].cues
+            var merged: [SubtitleCue]
+            if lipReadingMergeMode == .replaceRange,
+               let minStart = newCues.map(\.start).min(),
+               let maxEnd = newCues.map(\.end).max() {
+                merged = beforeCues.filter { $0.end <= minStart || $0.start >= maxEnd } + newCues
+            } else {
+                merged = beforeCues + newCues
+            }
+            merged = SubtitleDocument.normalize(merged)
+
+            let lmTag = (response.meta?.lmLoaded == true) ? " + CMLR LM" : ""
+            update(at: refreshedIndex) { s in
+                s.cues = merged
+                if s.originalCues.isEmpty { s.originalCues = merged }
+                s.previewText = SubtitleDocument.serialize(merged, format: s.outputFormat)
+                s.selectedCueID = newCues.first?.id
+                s.statusKey = "status.done"
+                s.statusDetail = language == .zh
+                    ? "唇语补全 \(newCues.count) 条\(lmTag)"
+                    : "Lip-read \(newCues.count) cues\(lmTag)"
+                s.processingState = .done
+                s.progress = 1
+            }
+            registerLipReadingUndoStep(slotID: slot.id, cues: beforeCues)
+            detailTab = .output
+            isLipReadingSheetPresented = false
+        } catch {
+            lipReadingErrorMessage = error.localizedDescription
+        }
+    }
 
     func presentTranslationSheet(forSlot slotID: FileSlot.ID, cueIDs: Set<SubtitleCue.ID> = []) {
         translationSheetSlotID = slotID
@@ -3983,6 +4044,15 @@ struct ContentView: View {
         translationUndo.restoreHandler = { slotID, restoredCues in
             self.applyTranslationSnapshot(slotID: slotID, cues: restoredCues)
         }
+        lipReadingUndo.restoreHandler = { slotID, restoredCues in
+            guard let index = self.files.firstIndex(where: { $0.id == slotID }) else { return }
+            let currentCues = self.files[index].cues
+            self.update(at: index) { slot in
+                slot.cues = restoredCues
+                slot.previewText = SubtitleDocument.serialize(restoredCues, format: slot.outputFormat)
+            }
+            self.registerLipReadingUndoStep(slotID: slotID, cues: currentCues)
+        }
         timingUndo.restoreHandler = { slotID, restoredCues in
             guard let index = self.files.firstIndex(where: { $0.id == slotID }) else { return }
             let current = self.files[index].cues
@@ -4010,10 +4080,18 @@ struct ContentView: View {
     private func registerTranslationUndoStep(slotID: UUID, cues: [SubtitleCue]) {
         cueListEditBurst = nil
         guard let undoManager else { return }
-        undoManager.registerUndo(withTarget: translationUndo) { coordinator in
+        SubtitleEditHistory.register(manager: undoManager, target: translationUndo, title: t("undo.translate")) { coordinator in
             coordinator.restore(slotID: slotID, cues: cues)
         }
-        undoManager.setActionName(t("undo.translate"))
+    }
+
+    private func registerLipReadingUndoStep(slotID: UUID, cues: [SubtitleCue]) {
+        cueListEditBurst = nil
+        guard let undoManager else { return }
+        let title = language == .zh ? "唇语补全" : "Lip Reading"
+        SubtitleEditHistory.register(manager: undoManager, target: lipReadingUndo, title: title) { coordinator in
+            coordinator.restore(slotID: slotID, cues: cues)
+        }
     }
 
     // MARK: - Sandbox folder authorization
@@ -4554,6 +4632,7 @@ struct ContentView: View {
             let config = try await api.fetchConfig()
             settings.apply(config: config)
             settings.registerLocalQwenVariant(backend.localJapaneseQwenVariant())
+            settings.registerLocalMiMoVariant(backend.localMiMoBF16Variant())
             connectionState = .connected
         } catch {
             connectionState = .disconnected
@@ -4574,6 +4653,9 @@ struct ContentView: View {
         let id = files[fileIndex].id
         let started = ProcessInfo.processInfo.systemUptime
         defer { recordLocalStage("backendStartup", id: id, started: started) }
+        if settings.effectiveASREngine == .mimo {
+            settings.model = try backend.prepareMiMoModelAccess(modelPath: settings.model)
+        }
         guard await ensureBackendReady() else {
             try Task.checkCancellation()
             throw NSError(domain: "MSub.Backend", code: 1,
@@ -4584,6 +4666,7 @@ struct ContentView: View {
         try Task.checkCancellation()
         settings.refreshCatalog(config: config)
         settings.registerLocalQwenVariant(backend.localJapaneseQwenVariant())
+        settings.registerLocalMiMoVariant(backend.localMiMoBF16Variant())
         await waitWhileProcessingPaused()
         try Task.checkCancellation()
     }
@@ -5432,7 +5515,9 @@ struct ContentView: View {
             locale: preferredLocale,
             timeOffset: timeOffset,
             fastResults: settings.appleSpeechFastResults,
-            etiquetteFilter: settings.appleSpeechEtiquetteFilter
+            etiquetteFilter: settings.appleSpeechEtiquetteFilter,
+            maxCharsPerLine: settings.lineChars,
+            hotwordContext: settings.asrContext
         ) { progress in
             Task { @MainActor in
                 self.update(at: fileIndex) {
@@ -5468,6 +5553,20 @@ struct ContentView: View {
         case .yue: return Locale(identifier: "zh-HK")
         case .ja: return Locale(identifier: "ja-JP")
         case .ko: return Locale(identifier: "ko-KR")
+        case .fr: return Locale(identifier: "fr-FR")
+        case .de: return Locale(identifier: "de-DE")
+        case .es: return Locale(identifier: "es-ES")
+        case .pt: return Locale(identifier: "pt-BR")
+        case .it: return Locale(identifier: "it-IT")
+        case .ru: return Locale(identifier: "ru-RU")
+        case .ar: return Locale(identifier: "ar-SA")
+        case .tr: return Locale(identifier: "tr-TR")
+        case .vi: return Locale(identifier: "vi-VN")
+        case .th: return Locale(identifier: "th-TH")
+        case .indonesian: return Locale(identifier: "id-ID")
+        case .nl: return Locale(identifier: "nl-NL")
+        case .pl: return Locale(identifier: "pl-PL")
+        case .sv: return Locale(identifier: "sv-SE")
         default: return Locale.current
         }
     }

@@ -25,6 +25,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from collections.abc import Callable
 
+from .hotword_corrector import apply_hotword_correction
 from .qwen_repetition import has_phrase_loop, accept_retry
 
 
@@ -245,7 +246,7 @@ FUNASR_DEFAULT_TEMPERATURE = 0.0
 FUNASR_DEFAULT_TOP_P = 1.0
 FUNASR_DEFAULT_TOP_K = 0
 SENSEVOICE_LANGUAGES = {"auto", "zh", "en", "yue", "ja", "ko", "nospeech"}
-MIMO_LANGUAGES = {"auto", "zh", "en", "nospeech"}
+MIMO_LANGUAGES = {"auto", "zh", "yue", "en", "nospeech"}
 FUNASR_LANGUAGES = {
     "auto",
     "zh",
@@ -422,6 +423,18 @@ def audio_timeline_sync_filter() -> str | None:
     value = _clean_configured_model(os.getenv("MSUB_AUDIO_SYNC_FILTER"))
     if value is None:
         return "aresample=async=1000:first_pts=0"
+    if value.lower() in {"0", "false", "no", "off", "none"}:
+        return None
+    return value
+
+
+def audio_preprocess_filter() -> str | None:
+    """Zero-latency high-pass + dynamic loudness normalization for speech clarity."""
+    if not env_bool("MSUB_AUDIO_PREPROCESS", True):
+        return None
+    value = _clean_configured_model(os.getenv("MSUB_AUDIO_PREPROCESS_FILTER"))
+    if value is None:
+        return "highpass=f=80,dynaudnorm=f=150:g=15:p=0.9:m=10:s=12"
     if value.lower() in {"0", "false", "no", "off", "none"}:
         return None
     return value
@@ -1067,8 +1080,11 @@ def extract_audio(
     sample_rate: int = 16000,
 ) -> None:
     sync_filter = audio_timeline_sync_filter()
-    if sync_filter in (None, "aresample=async=1000:first_pts=0") and copy_ready_pcm_audio(
-        input_path, wav_path, sample_rate, progress_callback
+    preprocess_filter = audio_preprocess_filter()
+    if (
+        preprocess_filter is None
+        and sync_filter in (None, "aresample=async=1000:first_pts=0")
+        and copy_ready_pcm_audio(input_path, wav_path, sample_rate, progress_callback)
     ):
         return
     ffmpeg = require_ffmpeg()
@@ -1089,8 +1105,9 @@ def extract_audio(
         "0:a:0",
         "-vn",
     ]
-    if sync_filter:
-        command.extend(["-af", sync_filter])
+    filter_parts = [part for part in (sync_filter, preprocess_filter) if part]
+    if filter_parts:
+        command.extend(["-af", ",".join(filter_parts)])
     command.extend(
         [
             "-ar",
@@ -3444,7 +3461,7 @@ def validate_language_for_engine(args: argparse.Namespace) -> None:
     if args.asr_engine == "mimo":
         if language in MIMO_LANGUAGES:
             return
-        raise RuntimeError("--language for MiMo must be auto, zh, en, or nospeech.")
+        raise RuntimeError("--language for MiMo must be auto, zh, yue, en, or nospeech.")
     if args.asr_engine == "sensevoice":
         if language in SENSEVOICE_LANGUAGES:
             return
@@ -5343,6 +5360,9 @@ def load_stt_model(model_id: str):
             "Missing MLX dependencies. Run: UV_CACHE_DIR=.uv-cache uv sync"
         ) from exc
 
+    if resolve_asr_engine(model_id, "auto") == "mimo":
+        from .mimo_loader import load_mimo, resolve_mimo_path
+        return load_mimo(resolve_mimo_path(model_id, BASE_DIR / "models"))
     patch_qwen3_safe_stream_decode()
     return load(model_id)
 
@@ -6088,15 +6108,32 @@ def retry_reason_for_chunk(
     return None
 
 
-def retry_args_for_chunk(args: argparse.Namespace) -> argparse.Namespace:
+def retry_args_for_chunk(
+    args: argparse.Namespace,
+    *,
+    reason: str | None = None,
+) -> argparse.Namespace:
     retry_args = copy.copy(args)
-    retry_args.beam_size = min(6, max(int(getattr(args, "beam_size", 3) or 3) + 1, 4))
+    engine = resolve_asr_engine(args.model, args.asr_engine)
+    base_beam = int(getattr(args, "beam_size", 3) or 3)
+    retry_args.beam_size = min(6, max(base_beam + (2 if engine == "fireredasr2" else 1), 4))
     retry_args.vad_padding_seconds = max(
         float(getattr(args, "vad_padding_seconds", 0.0) or 0.0),
-        RETRY_PADDING_SECONDS,
+        max(RETRY_PADDING_SECONDS, 0.35) if engine == "fireredasr2" else RETRY_PADDING_SECONDS,
     )
-    engine = resolve_asr_engine(args.model, args.asr_engine)
-    if engine in {"mimo", "mega", "qwen3", "funasr"}:
+    if engine == "fireredasr2":
+        base_smooth = float(getattr(args, "softmax_smoothing", 1.25) or 1.25)
+        base_lp = float(getattr(args, "length_penalty", 0.6) or 0.6)
+        base_eos = float(getattr(args, "eos_penalty", 1.0) or 1.0)
+        retry_args.softmax_smoothing = max(1.0, round(base_smooth - 0.10, 2))
+        if reason == "repetition":
+            # Discourage runaway phrase loops by shortening length bias and encouraging EOS.
+            retry_args.length_penalty = max(0.2, round(base_lp - 0.25, 2))
+            retry_args.eos_penalty = min(1.5, round(base_eos + 0.20, 2))
+        else:
+            # Boost recall on empty / low-confidence segments.
+            retry_args.length_penalty = min(1.0, round(base_lp + 0.15, 2))
+    elif engine in {"mimo", "mega", "qwen3", "funasr"}:
         retry_args.mimo_temperature = 0.0
         retry_args.mimo_top_p = min(float(getattr(args, "mimo_top_p", 1.0) or 1.0), 0.95)
         retry_args.mimo_top_k = int(getattr(args, "mimo_top_k", 0) or 0)
@@ -6319,15 +6356,16 @@ def _transcribe_prepared_segments(
             )
             text = clean_text(getattr(result, "text", ""))
             confidence = confidence_from_result(result)
-            # Qwen often omits confidence, so generic low-confidence recovery
-            # never sees sentence loops. Retry the identical audio once, without
-            # expanding timestamps or deleting repeated text after recognition.
-            repetition_retry = resolve_asr_engine(chunk_args.model, chunk_args.asr_engine) == "qwen3" and has_phrase_loop(text)
+            # Qwen and FireRedASR2-AED can occasionally enter phrase loops on
+            # trailing silence or background music. Retry the identical audio once
+            # with anti-loop decoding parameters before falling back.
+            chunk_engine = resolve_asr_engine(chunk_args.model, chunk_args.asr_engine)
+            repetition_retry = chunk_engine in {"qwen3", "fireredasr2", "mimo", "sensevoice"} and has_phrase_loop(text)
             if repetition_retry:
                 if progress_callback:
                     progress_callback({"event": "chunk_retry", "index": segment.index,
                         "total": len(segments), "reason": "repetition", "start": segment.start, "end": segment.end})
-                retry_args = retry_args_for_chunk(chunk_args)
+                retry_args = retry_args_for_chunk(chunk_args, reason="repetition")
                 retry_result = transcribe_one_streaming(model, chunk_path, retry_args,
                     segment, len(segments), progress_callback)
                 retry_text = clean_text(getattr(retry_result, "text", ""))
@@ -6341,9 +6379,14 @@ def _transcribe_prepared_segments(
                 confidence,
                 chunk_args,
             )
-            if retry_reason and RETRY_PADDING_SECONDS > 0:
-                retry_start = max(0.0, segment.start - RETRY_PADDING_SECONDS)
-                retry_end = min(duration, segment.end + RETRY_PADDING_SECONDS)
+            effective_retry_padding = (
+                max(RETRY_PADDING_SECONDS, 0.35)
+                if chunk_engine == "fireredasr2"
+                else RETRY_PADDING_SECONDS
+            )
+            if retry_reason and effective_retry_padding > 0:
+                retry_start = max(0.0, segment.start - effective_retry_padding)
+                retry_end = min(duration, segment.end + effective_retry_padding)
                 if retry_end > retry_start and (
                     retry_start < segment.start or retry_end > segment.end
                 ):
@@ -6368,7 +6411,7 @@ def _transcribe_prepared_segments(
                             end=retry_end,
                             speaker=segment.speaker,
                         )
-                        retry_args = retry_args_for_chunk(chunk_args)
+                        retry_args = retry_args_for_chunk(chunk_args, reason=retry_reason)
                         retry_args = args_for_segment_generation(retry_args, retry_segment)
                         retry_result = transcribe_one_streaming(
                             model,
@@ -6414,6 +6457,9 @@ def _transcribe_prepared_segments(
                         }
                     )
                 continue
+            asr_context = str(getattr(chunk_args, "asr_context", "") or "").strip()
+            if asr_context and chunk_engine in {"fireredasr2", "sensevoice", "mimo"}:
+                text = apply_hotword_correction(text, asr_context)
             if (
                 chunk_args.min_confidence > 0
                 and confidence is not None

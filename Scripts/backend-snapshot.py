@@ -12,7 +12,7 @@ ROOT_FILES = ('pyproject.toml', 'uv.lock', '.python-version', 'README.md', 'READ
 
 def inputs(root):
     files = [root / name for name in ROOT_FILES]
-    for folder, suffixes in [('src', {'.py'}), ('tests', {'.py'}), ('scripts', {'.py', '.sh'})]:
+    for folder, suffixes in [('src', {'.py', '.txt', '.md'}), ('tests', {'.py'}), ('scripts', {'.py', '.sh'})]:
         files += [p for p in (root / folder).rglob('*') if p.is_file() and p.suffix in suffixes and '__pycache__' not in p.parts]
     for path in files:
         if path.is_symlink():

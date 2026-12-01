@@ -1,0 +1,17 @@
+{
+  "model": "MiMo-V2.5-ASR-MLX-4bit",
+  "loadSeconds": 4.27001629199367,
+  "runs": [
+    {
+      "seconds": 0.8363301669960492,
+      "characters": 20,
+      "textSHA256": "0a008631a3ffe7e6317de3c303a2f59ec0c5bc713e92bdf34ca45eba36890be9"
+    },
+    {
+      "seconds": 0.5944022500043502,
+      "characters": 20,
+      "textSHA256": "0a008631a3ffe7e6317de3c303a2f59ec0c5bc713e92bdf34ca45eba36890be9"
+    }
+  ],
+  "peakMLXBytes": 7777513960
+}

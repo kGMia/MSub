@@ -72,3 +72,70 @@ def test_japanese_variant_uses_external_download_for_bundled_backend(tmp_path, m
     # External weights are not owned by the manager's deletion endpoint.
     web.delete_model(web.QWEN3_JA_MODEL_DIR)
     assert (external / "model.safetensors").exists()
+
+
+def test_mimo_bf16_requires_all_shards(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(web, 'MODELS_DIR', tmp_path)
+    folder = tmp_path / 'MiMo-V2.5-ASR-MLX-BF16'
+    folder.mkdir()
+    (folder/'config.json').write_text('{}')
+    (folder/'model.safetensors.index.json').write_text(json.dumps({'weight_map':{'a':'model-1.safetensors','b':'model-2.safetensors'}}))
+    (folder/'model-1.safetensors').write_bytes(b'placeholder')
+    assert not web.is_valid_mlx_stt_model(folder)
+    (folder/'model-2.safetensors').write_bytes(b'placeholder')
+    assert web.is_valid_mlx_stt_model(folder)
+    mimo = next(m for m in web.model_catalog() if m['engine']=='mimo')
+    variant = next(v for v in mimo['variants'] if 'carloshuang1224/' in v['repo'])
+    assert variant['localModelAvailable']
+    assert any(m['repo']==variant['repo'] for m in web.MODEL_REGISTRY)
+    assert mimo['defaultModel'] != str(folder)
+
+
+def test_mimo_external_variant_for_bundled_app(tmp_path, monkeypatch):
+    external = tmp_path / 'external' / 'MiMo-V2.5-ASR-MLX-BF16'
+    external.mkdir(parents=True)
+    (external / 'config.json').write_text('{}')
+    (external / 'model.safetensors').write_bytes(b'fixture')
+    monkeypatch.setattr(web, 'MODELS_DIR', tmp_path / 'bundle')
+    monkeypatch.setenv('MSUB_MIMO_BF16_MODEL', str(external))
+    mimo = next(m for m in web.model_catalog() if m['engine'] == 'mimo')
+    variant = next(v for v in mimo['variants'] if 'BF16' in v['repo'])
+    assert variant['localModel'] == str(external)
+    assert variant['localModelAvailable']
+    entry = next(m for m in web.list_models()['models'] if m['name'] == external.name)
+    assert entry['installed'] and not entry['downloadable']
+    assert entry['externalPath'] == str(external)
+    web.delete_model(external.name)
+    assert (external / 'model.safetensors').exists()
+
+
+def test_mimo_tokenizer_permission_checked_before_gpu_load(tmp_path, monkeypatch):
+    from pathlib import Path
+    from huz_subtitle.mimo_loader import load_mimo
+    model = tmp_path / 'MiMo-V2.5-ASR-MLX-BF16'
+    model.mkdir()
+    (model / 'config.json').write_text('{"architectures":["MiMoV2ASRForCausalLM"]}')
+    original = Path.read_bytes
+    def denied(path):
+        if path.parent.name == 'MiMo-Audio-Tokenizer':
+            raise PermissionError('sandbox denied')
+        return original(path)
+    monkeypatch.setattr(Path, 'read_bytes', denied)
+    with pytest.raises(PermissionError, match='Authorize the models folder'):
+        load_mimo(model)
+
+
+def test_mimo_repo_selection_resolves_external_local_model(tmp_path, monkeypatch):
+    from huz_subtitle.mimo_loader import resolve_mimo_path
+    repo = 'carloshuang1224/MiMo-V2.5-ASR-MLX-BF16'
+    external = tmp_path / 'downloaded-model'
+    external.mkdir()
+    monkeypatch.setenv('MSUB_MIMO_BF16_MODEL', str(external))
+    assert resolve_mimo_path(repo, tmp_path / 'bundle') == external
+    monkeypatch.delenv('MSUB_MIMO_BF16_MODEL')
+    with pytest.raises(FileNotFoundError, match='Select and authorize'):
+        resolve_mimo_path(repo, tmp_path / 'bundle')
+    local = tmp_path / 'MiMo-V2.5-ASR-MLX-BF16'
+    local.mkdir()
+    assert resolve_mimo_path(repo, tmp_path) == local

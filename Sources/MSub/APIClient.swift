@@ -51,6 +51,13 @@ final class APIClient {
         try validate(response: response, data: data)
     }
 
+    func clearBackendCache() async throws {
+        var request = URLRequest(url: baseURL.appending(path: "/api/cache/clear"))
+        request.httpMethod = "POST"
+        let (data, response) = try await session.data(for: request)
+        try validate(response: response, data: data)
+    }
+
     func createJob(
         fileURL: URL,
         settings: TranscriptionSettings,
@@ -268,6 +275,26 @@ final class APIClient {
         try validate(response: response, data: data)
         let filename = filename(from: response) ?? "\(jobID).log"
         return DownloadedOutput(data: data, filename: filename)
+    }
+
+    func fetchLipReadingStatus() async throws -> LipReadingStatusResponse {
+        var request = URLRequest(url: baseURL.appending(path: "/api/lip-reading/status"))
+        request.httpMethod = "GET"
+        request.timeoutInterval = 3.0
+        let (data, response) = try await session.data(for: request)
+        try validate(response: response, data: data)
+        return try JSONDecoder().decode(LipReadingStatusResponse.self, from: data)
+    }
+
+    func runLipReading(_ payload: LipReadingRequest) async throws -> LipReadingResponse {
+        var request = URLRequest(url: baseURL.appending(path: "/api/lip-reading"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30 * 60
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(payload)
+        let (data, response) = try await session.data(for: request)
+        try validate(response: response, data: data)
+        return try JSONDecoder().decode(LipReadingResponse.self, from: data)
     }
 
     private static func makeSession() -> URLSession {

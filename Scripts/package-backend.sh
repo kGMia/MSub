@@ -160,7 +160,8 @@ package_signature() {
         # One process hashes source contents and paths, including additions and
         # deletions. Runtime/model fingerprints remain separate and metadata-based.
         "$FINGERPRINT_PYTHON" "$FINGERPRINT_TOOL" --content \
-            "$REPO_ROOT/src" "$REPO_ROOT/pyproject.toml" "$REPO_ROOT/uv.lock" \
+            "$REPO_ROOT/src" "$REPO_ROOT/scripts/lip_read_segment.py" \
+            "$REPO_ROOT/pyproject.toml" "$REPO_ROOT/uv.lock" \
             "$REPO_ROOT/README.md" "$REPO_ROOT/.python-version" \
             "$SRCROOT/Scripts/package-backend.sh" "$REPO_ROOT/.venv/pyvenv.cfg"
         if [ "$INCLUDE_MODEL" = "1" ]; then directory_signature "$MODEL_SOURCE"; fi
@@ -231,6 +232,11 @@ cp "$REPO_ROOT/pyproject.toml" "$DEST/pyproject.toml"
 cp "$REPO_ROOT/uv.lock" "$DEST/uv.lock"
 cp "$REPO_ROOT/README.md" "$DEST/README.md"
 cp "$REPO_ROOT/.python-version" "$DEST/.python-version"
+
+if [ -f "$REPO_ROOT/scripts/lip_read_segment.py" ]; then
+    mkdir -p "$DEST/scripts"
+    cp "$REPO_ROOT/scripts/lip_read_segment.py" "$DEST/scripts/lip_read_segment.py"
+fi
 
 mkdir -p "$DEST/output"
 
@@ -620,9 +626,12 @@ cat > "$DEST/backend-manifest.json" <<EOF
   "includeVenv": "$INCLUDE_VENV",
   "includePythonRuntime": "$INCLUDE_PYTHON_RUNTIME",
   "backendBundleProfile": "$BACKEND_BUNDLE_PROFILE",
+  "sourceWorkspaceRoot": "$REPO_ROOT",
+  "sourceLipCNPath": "$REPO_ROOT/models/LipCN",
   "sourceModelPath": $SOURCE_MODEL_JSON,
   "sourceSenseVoiceModelPath": $SOURCE_SENSEVOICE_MODEL_JSON,
   "sourceMiMoModelPath": $SOURCE_MIMO_MODEL_JSON,
+  "sourceMiMoBF16ModelPath": "$REPO_ROOT/models/MiMo-V2.5-ASR-MLX-BF16",
   "sourceMiMoTokenizerPath": $SOURCE_MIMO_TOKENIZER_JSON,
   "sourceMegaModelPath": $SOURCE_MEGA_MODEL_JSON,
   "sourceQwen3ModelPath": $SOURCE_QWEN3_MODEL_JSON,

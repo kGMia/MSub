@@ -13,6 +13,7 @@ import re
 import signal
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -72,6 +73,7 @@ from .cli import (
     DEFAULT_FIRERED_VAD_MODEL,
     DEFAULT_PYANNOTE_SEGMENTATION_MLX_MODEL,
     Segment,
+    audio_preprocess_filter,
     audio_timeline_sync_filter,
     build_segments,
     clear_aux_model_caches,
@@ -334,6 +336,7 @@ def preload_default_model() -> None:
 
 
 threading.Thread(target=model_reaper_loop, name="model-reaper", daemon=True).start()
+threading.Thread(target=lambda: cleanup_jobs(), name="startup-job-cleanup", daemon=True).start()
 if PARENT_PID > 0:
     threading.Thread(target=parent_watchdog_loop, name="parent-watchdog", daemon=True).start()
 if env_bool("MSUB_PRELOAD_MODEL", False):
@@ -630,9 +633,17 @@ def local_firered_vad_model_path() -> Path:
 
 
 def is_valid_mlx_stt_model(path: Path) -> bool:
-    return path.is_dir() and (path / "config.json").exists() and (
-        any(path.glob("*.safetensors")) or any(path.glob("*.npz"))
-    )
+    if not path.is_dir() or not (path / "config.json").is_file():
+        return False
+    index = path / "model.safetensors.index.json"
+    if index.exists():
+        try:
+            shards = set(json.loads(index.read_text())["weight_map"].values())
+            return bool(shards) and all(Path(name).name == name and
+                (path / name).is_file() and (path / name).stat().st_size > 0 for name in shards)
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+    return any(path.glob("*.safetensors")) or any(path.glob("*.npz"))
 
 
 def default_model_for_engine(engine: str) -> str:
@@ -685,6 +696,7 @@ def model_catalog() -> list[dict[str, Any]]:
     qwen3_local, qwen3_available = available_local_path(qwen3_default, qwen3_dir)
     qwen3_ja_dir = Path(os.environ.get("MSUB_QWEN3_JA_MODEL") or str(MODELS_DIR / QWEN3_JA_MODEL_DIR)).expanduser()
 
+    mimo_bf16_dir = Path(os.environ.get("MSUB_MIMO_BF16_MODEL") or str(MODELS_DIR / "MiMo-V2.5-ASR-MLX-BF16")).expanduser()
     funasr_local, funasr_available = available_local_path(funasr_default, funasr_dir)
     return [
         {
@@ -693,25 +705,7 @@ def model_catalog() -> list[dict[str, Any]]:
             "defaultModel": firered_default,
             "localModel": firered_local,
             "localModelAvailable": firered_available,
-            "supports": ["beam_size", "softmax_smoothing", "length_penalty", "eos_penalty", "decode_max_len"],
-        },
-        {
-            "engine": "mega",
-            "title": "Mega-ASR BF16",
-            "defaultModel": mega_default,
-            "localModel": mega_local,
-            "localModelAvailable": mega_available,
-            "supports": ["language", "language_detection", "max_tokens", "temperature", "top_p", "top_k"],
-            "defaults": {
-                "max_tokens": MEGA_DEFAULT_MAX_TOKENS,
-                "temperature": MEGA_DEFAULT_TEMPERATURE,
-                "top_p": MEGA_DEFAULT_TOP_P,
-                "top_k": MEGA_DEFAULT_TOP_K,
-            },
-            "notes": [
-                "Mega-ASR routes each utterance internally and supports 30 language hints.",
-                "FireRed AED controls do not apply to this MLX adapter.",
-            ],
+            "supports": ["beam_size", "softmax_smoothing", "length_penalty", "eos_penalty", "decode_max_len", "context"],
         },
         {
             "engine": "qwen3",
@@ -735,35 +729,21 @@ def model_catalog() -> list[dict[str, Any]]:
                 "top_k": QWEN3_DEFAULT_TOP_K,
             },
             "notes": [
-                "Official Qwen3-ASR family support with the same 30-language hint set as Mega.",
+                "Official Qwen3-ASR family support with 30 language hints.",
                 "Uses MSub safe streaming decode and dynamic token limits.",
             ],
         },
         {
-            "engine": "funasr",
-            "title": "Fun-ASR Nano 2512 MLX",
-            "defaultModel": funasr_default,
-            "localModel": funasr_local,
-            "localModelAvailable": funasr_available,
-            "supports": ["language", "max_tokens", "temperature", "top_p", "top_k", "context", "use_itn"],
-            "defaults": {
-                "max_tokens": FUNASR_DEFAULT_MAX_TOKENS,
-                "temperature": FUNASR_DEFAULT_TEMPERATURE,
-                "top_p": FUNASR_DEFAULT_TOP_P,
-                "top_k": FUNASR_DEFAULT_TOP_K,
-            },
-            "notes": [
-                "MLX Nano checkpoint for Chinese, English, Japanese, and Chinese dialect media.",
-                "31-language MLT-Nano currently remains a non-MLX FunASR/PyTorch/vLLM candidate.",
-            ],
-        },
-        {
             "engine": "mimo",
-            "title": "MiMo-V2.5-ASR MLX 4bit",
+            "title": "MiMo-V2.5-ASR MLX",
+            "variants": [
+                {"repo": DEFAULT_MIMO_MODEL_ID, "title": "MiMo V2.5 · 4bit", "localModel": mimo_local, "localModelAvailable": mimo_available},
+                {"repo": "carloshuang1224/MiMo-V2.5-ASR-MLX-BF16", "title": "MiMo V2.5 · BF16", "localModel": str(mimo_bf16_dir), "localModelAvailable": is_valid_mlx_stt_model(mimo_bf16_dir)},
+            ],
             "defaultModel": mimo_default,
             "localModel": mimo_local,
             "localModelAvailable": mimo_available,
-            "supports": ["language", "max_tokens", "temperature", "top_p", "top_k"],
+            "supports": ["language", "max_tokens", "temperature", "top_p", "top_k", "context"],
             "defaults": {
                 "max_tokens": MIMO_DEFAULT_MAX_TOKENS,
                 "temperature": MIMO_DEFAULT_TEMPERATURE,
@@ -788,6 +768,7 @@ def model_catalog() -> list[dict[str, Any]]:
                 "emotion",
                 "audio_event",
                 "rich_info_output",
+                "context",
             ],
         },
     ]
@@ -939,8 +920,9 @@ def preview_key_for_request(
         audio_event_filter_type=str(audio_event_filter_type or "repetition").strip().lower().replace("-", "_"),
         audio_event_preset=str(audio_event_preset or "balanced").strip().lower().replace("-", "_"),
         chunk_seconds=float(chunk_seconds),
-        audio_extraction="audio-sync-v2",
+        audio_extraction="audio-sync-v3",
         audio_sync_filter=audio_timeline_sync_filter() or "off",
+        audio_preprocess_filter=audio_preprocess_filter() or "off",
     )
 
 
@@ -1382,9 +1364,9 @@ def updated_segments_from_request(items: Any, time_offset: float = 0.0) -> list[
     return segments
 
 
-def cleanup_jobs(max_age_seconds: int = JOB_TTL_SECONDS) -> None:
+def cleanup_jobs(max_age_seconds: int = JOB_TTL_SECONDS) -> int:
     if not JOB_DIR.exists():
-        return
+        return 0
 
     now = time.time()
     stale_dirs: list[Path] = []
@@ -1398,7 +1380,7 @@ def cleanup_jobs(max_age_seconds: int = JOB_TTL_SECONDS) -> None:
             job_id
             for job_id, job in jobs.items()
             if job.get("status") in TERMINAL_STATUSES
-            and now - float(job.get("updatedAt", 0)) > max_age_seconds
+            and now - float(job.get("updatedAt", 0)) >= max_age_seconds
         ]
         for job_id in stale_ids:
             job = jobs.pop(job_id, None)
@@ -1406,6 +1388,7 @@ def cleanup_jobs(max_age_seconds: int = JOB_TTL_SECONDS) -> None:
             if job and job.get("workDir"):
                 stale_dirs.append(Path(job["workDir"]))
 
+    removed = 0
     for child in JOB_DIR.iterdir():
         if not child.is_dir() or child in active_dirs:
             continue
@@ -1413,8 +1396,10 @@ def cleanup_jobs(max_age_seconds: int = JOB_TTL_SECONDS) -> None:
             age = now - child.stat().st_mtime
         except OSError:
             continue
-        if age > max_age_seconds or child in stale_dirs:
+        if age >= max_age_seconds or child in stale_dirs:
             shutil.rmtree(child, ignore_errors=True)
+            removed += 1
+    return removed
 
 
 def cleanup_job_files_for_shutdown() -> None:
@@ -2072,15 +2057,9 @@ MODEL_REGISTRY: list[dict[str, str]] = [
     {"dir": "FireRedASR2-AED-mlx", "repo": "mlx-community/FireRedASR2-AED-mlx", "feature": "asr"},
     {"dir": "SenseVoiceSmall", "repo": DEFAULT_SENSEVOICE_MODEL_ID, "feature": "asr"},
     {"dir": "MiMo-V2.5-ASR-MLX-4bit", "repo": DEFAULT_MIMO_MODEL_ID, "feature": "asr"},
-    {"dir": "Mega-ASR-bf16", "repo": DEFAULT_MEGA_MODEL_ID, "feature": "asr"},
+    {"dir": "MiMo-V2.5-ASR-MLX-BF16", "repo": "carloshuang1224/MiMo-V2.5-ASR-MLX-BF16", "feature": "asr"},
     {"dir": "Qwen3-ASR-1.7B-8bit", "repo": DEFAULT_QWEN3_MODEL_ID, "feature": "asr"},
     {"dir": QWEN3_JA_MODEL_DIR, "repo": QWEN3_JA_MODEL_ID, "feature": "asr"},
-    {"dir": "Fun-ASR-Nano-2512", "repo": DEFAULT_FUNASR_MODEL_ID, "feature": "asr"},
-    {
-        "dir": LOCAL_DIARIZATION_MODEL_DIRNAME,
-        "repo": DEFAULT_DIARIZATION_MODEL_ID,
-        "feature": "diarization",
-    },
     {
         "dir": "Qwen3-ForcedAligner-0.6B-8bit",
         "repo": DEFAULT_ALIGNER_MODEL_ID,
@@ -2164,6 +2143,142 @@ def _run_model_download(name: str, repo: str) -> None:
             model_downloads[name] = {"status": "error", "error": str(exc)}
 
 
+_MODEL_ENV_KEYS: dict[str, tuple[str, ...]] = {
+    "FireRedASR2-AED-mlx": ("MSUB_MODEL", "HUZ_MODEL"),
+    "SenseVoiceSmall": ("MSUB_SENSEVOICE_MODEL",),
+    "MiMo-V2.5-ASR-MLX-4bit": ("MSUB_MIMO_MODEL",),
+    "MiMo-V2.5-ASR-MLX-BF16": ("MSUB_MIMO_BF16_MODEL",),
+    "Mega-ASR-bf16": ("MSUB_MEGA_MODEL",),
+    "Qwen3-ASR-1.7B-8bit": ("MSUB_QWEN3_MODEL",),
+    QWEN3_JA_MODEL_DIR: ("MSUB_QWEN3_JA_MODEL",),
+    "Fun-ASR-Nano-2512": ("MSUB_FUNASR_MODEL",),
+    LOCAL_DIARIZATION_MODEL_DIRNAME: ("MSUB_DIARIZATION_MODEL", "PYANNOTE_MODEL"),
+    "Qwen3-ForcedAligner-0.6B-8bit": ("MSUB_ALIGN_MODEL",),
+    "FireRedPunc": ("MSUB_PUNC_MODEL",),
+    "DeepFilterNet-mlx": ("MSUB_DENOISE_MODEL",),
+}
+
+
+def _is_valid_registry_model_dir(path: Path, feature: str) -> bool:
+    if not path.is_dir():
+        return False
+    if feature in {"asr", "align"}:
+        return is_valid_mlx_stt_model(path)
+    if feature == "diarization":
+        return is_valid_diarization_model(path)
+    return is_available_aux_model(path)
+
+
+def _hf_hub_cache_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    for env_key, suffix in (
+        ("HUGGINGFACE_HUB_CACHE", ""),
+        ("HF_HUB_CACHE", ""),
+        ("HF_HOME", "hub"),
+    ):
+        raw = str(os.getenv(env_key) or "").strip()
+        if raw:
+            base = Path(raw).expanduser()
+            dirs.append(base / suffix if suffix else base)
+    dirs.append(Path.home() / ".cache" / "huggingface" / "hub")
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for d in dirs:
+        key = str(d)
+        if key not in seen:
+            seen.add(key)
+            unique.append(d)
+    return unique
+
+
+def _find_hf_cached_snapshot(repo: str, feature: str) -> Path | None:
+    if not repo or "/" not in repo:
+        return None
+    cache_folder = f"models--{repo.replace('/', '--')}"
+    for hub_dir in _hf_hub_cache_dirs():
+        snapshots_dir = hub_dir / cache_folder / "snapshots"
+        if not snapshots_dir.is_dir():
+            continue
+        try:
+            candidates = sorted(
+                (p for p in snapshots_dir.iterdir() if p.is_dir()),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+        except OSError:
+            continue
+        for candidate in candidates:
+            if _is_valid_registry_model_dir(candidate, feature):
+                return candidate
+    return None
+
+
+def _external_models_roots() -> list[Path]:
+    roots: list[Path] = []
+    manifest_path = BASE_DIR / "backend-manifest.json"
+    if manifest_path.is_file():
+        with contextlib.suppress(OSError, json.JSONDecodeError):
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(manifest, dict):
+                raw_workspace = str(manifest.get("sourceWorkspaceRoot") or "").strip()
+                if raw_workspace:
+                    roots.append(Path(raw_workspace).expanduser() / "models")
+                for key, val in manifest.items():
+                    if key.startswith("source") and key.endswith("Path") and isinstance(val, str) and val.strip():
+                        p = Path(val).expanduser()
+                        if p.parent.name == "models":
+                            roots.append(p.parent)
+    env_workspace = str(os.getenv("MSUB_WORKSPACE") or "").strip()
+    if env_workspace:
+        roots.append(Path(env_workspace).expanduser() / "models")
+    unique: list[Path] = []
+    seen: set[str] = set()
+    managed_resolved = str(MODELS_DIR.resolve())
+    for root in roots:
+        try:
+            resolved = str(root.resolve())
+        except OSError:
+            continue
+        if resolved != managed_resolved and resolved not in seen and root.is_dir():
+            seen.add(resolved)
+            unique.append(root)
+    return unique
+
+
+def _resolve_installed_model_path(item: dict[str, str]) -> tuple[Path, bool, str | None]:
+    name = item["dir"]
+    feature = item["feature"]
+    managed_path = MODELS_DIR / name
+    if _is_valid_registry_model_dir(managed_path, feature):
+        return managed_path, True, None
+
+    managed_resolved = managed_path.resolve()
+    candidates: list[Path] = []
+    for env_key in _MODEL_ENV_KEYS.get(name, ()):
+        raw = str(os.environ.get(env_key) or "").strip()
+        if raw:
+            candidates.append(Path(raw).expanduser())
+    for ext_root in _external_models_roots():
+        candidates.append(ext_root / name)
+
+    for candidate in candidates:
+        try:
+            if not _is_valid_registry_model_dir(candidate, feature):
+                continue
+            resolved = candidate.resolve()
+            if resolved == managed_resolved:
+                return managed_path, True, None
+            return candidate, True, str(candidate)
+        except OSError:
+            continue
+
+    hf_snapshot = _find_hf_cached_snapshot(item.get("repo", ""), feature)
+    if hf_snapshot is not None:
+        return hf_snapshot, True, str(hf_snapshot)
+
+    return managed_path, False, None
+
+
 @app.get("/api/models")
 def list_models() -> dict:
     with model_downloads_lock:
@@ -2173,16 +2288,14 @@ def list_models() -> dict:
     for item in MODEL_REGISTRY:
         name = item["dir"]
         seen_dirs.add(name)
-        path = MODELS_DIR / name
-        external_path = None
-        if name == QWEN3_JA_MODEL_DIR and os.environ.get("MSUB_QWEN3_JA_MODEL"):
-            candidate = Path(os.environ["MSUB_QWEN3_JA_MODEL"]).expanduser()
-            if candidate.resolve() != path.resolve() and is_valid_mlx_stt_model(candidate):
-                path = candidate
-                external_path = str(candidate)
-        installed = path.exists()
         download_state = downloads.get(name, {})
         downloading = download_state.get("status") == "downloading"
+        if downloading:
+            path = MODELS_DIR / name
+            installed = False
+            external_path = None
+        else:
+            path, installed, external_path = _resolve_installed_model_path(item)
         entries.append(
             {
                 "name": name,
@@ -2202,6 +2315,7 @@ def list_models() -> dict:
         for path in sorted(MODELS_DIR.iterdir()):
             if not path.is_dir() or path.name in seen_dirs or path.name.startswith("."):
                 continue
+            seen_dirs.add(path.name)
             entries.append(
                 {
                     "name": path.name,
@@ -2210,10 +2324,30 @@ def list_models() -> dict:
                     "installed": True,
                     "sizeBytes": _directory_size_bytes(path),
                     "downloadable": False,
+                    "externalPath": None,
                     "downloadStatus": None,
                     "downloadError": None,
                 }
             )
+    for ext_root in _external_models_roots():
+        with contextlib.suppress(OSError):
+            for path in sorted(ext_root.iterdir()):
+                if not path.is_dir() or path.name in seen_dirs or path.name.startswith("."):
+                    continue
+                seen_dirs.add(path.name)
+                entries.append(
+                    {
+                        "name": path.name,
+                        "repo": None,
+                        "feature": "other",
+                        "installed": True,
+                        "sizeBytes": _directory_size_bytes(path),
+                        "downloadable": False,
+                        "externalPath": str(path),
+                        "downloadStatus": None,
+                        "downloadError": None,
+                    }
+                )
     return {"modelsDir": str(MODELS_DIR), "models": entries}
 
 
@@ -2983,6 +3117,20 @@ def unload_model() -> dict:
     return {"ok": True, "unloaded": unloaded, "modelCache": model_cache_state()}
 
 
+@app.post("/api/cache/clear")
+def clear_backend_cache(request: Request) -> dict:
+    if not _client_is_loopback(request):
+        raise HTTPException(status_code=403, detail="Cache clear is local-only.")
+    removed = cleanup_jobs(max_age_seconds=0)
+    unloaded = unload_model_cache("cache_clear")
+    _dir_size_cache.clear()
+    return {
+        "ok": True,
+        "removedJobDirs": removed,
+        "modelUnloaded": unloaded,
+    }
+
+
 @app.post("/api/shutdown")
 def shutdown_backend() -> dict:
     threading.Thread(
@@ -2995,6 +3143,253 @@ def shutdown_backend() -> dict:
     ).start()
     return {"ok": True}
 
+
+def _resolve_lip_reading_paths() -> tuple[Path | None, Path | None]:
+    manifest: dict[str, Any] = {}
+    manifest_path = BASE_DIR / "backend-manifest.json"
+    if manifest_path.is_file():
+        with contextlib.suppress(OSError, json.JSONDecodeError):
+            loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                manifest = loaded
+
+    workspace_candidates: list[Path] = [BASE_DIR]
+    env_workspace = str(os.getenv("MSUB_WORKSPACE") or "").strip()
+    if env_workspace:
+        workspace_candidates.append(Path(env_workspace).expanduser())
+
+    manifest_workspace = str(manifest.get("sourceWorkspaceRoot") or "").strip()
+    if manifest_workspace:
+        workspace_candidates.append(Path(manifest_workspace).expanduser())
+
+    for key, val in manifest.items():
+        if key.startswith("source") and key.endswith("Path") and isinstance(val, str) and val.strip():
+            p = Path(val).expanduser()
+            if p.parent.name == "models":
+                workspace_candidates.append(p.parent.parent)
+
+    script_path: Path | None = None
+    for root in workspace_candidates:
+        candidate = root / "scripts" / "lip_read_segment.py"
+        if candidate.is_file():
+            script_path = candidate
+            break
+
+    lipcn_candidates: list[Path] = []
+    env_lipcn = str(os.getenv("LIPCN_DIR") or "").strip()
+    if env_lipcn:
+        lipcn_candidates.append(Path(env_lipcn).expanduser())
+    manifest_lipcn = str(manifest.get("sourceLipCNPath") or "").strip()
+    if manifest_lipcn:
+        lipcn_candidates.append(Path(manifest_lipcn).expanduser())
+    for root in workspace_candidates:
+        lipcn_candidates.append(root / "models" / "LipCN")
+
+    lipcn_dir: Path | None = None
+    for candidate in lipcn_candidates:
+        if candidate.is_dir():
+            lipcn_dir = candidate
+            break
+
+    return script_path, lipcn_dir
+
+
+def _lipcn_sidecar_url() -> str:
+    return (os.getenv("LIPCN_SERVICE_URL") or "http://127.0.0.1:7870").strip().rstrip("/")
+
+
+def _lipcn_sidecar_start_command() -> str:
+    workspace_root: Path | None = None
+    manifest_path = BASE_DIR / "backend-manifest.json"
+    if manifest_path.is_file():
+        with contextlib.suppress(OSError, json.JSONDecodeError):
+            loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                raw_root = str(loaded.get("sourceWorkspaceRoot") or "").strip()
+                if raw_root:
+                    workspace_root = Path(raw_root)
+    if workspace_root is None and (BASE_DIR / "scripts" / "lipcn_sidecar.py").is_file():
+        workspace_root = BASE_DIR
+    script_hint = (workspace_root / "scripts" / "lipcn_sidecar.py") if workspace_root else Path("scripts/lipcn_sidecar.py")
+    return f"python3 {script_hint}"
+
+
+def _probe_lipcn_sidecar() -> dict[str, Any]:
+    import urllib.error
+    import urllib.request
+
+    sidecar_url = _lipcn_sidecar_url()
+    start_command = _lipcn_sidecar_start_command()
+    if not sidecar_url:
+        return {
+            "available": False,
+            "lipcnReady": False,
+            "sidecarUrl": "",
+            "startCommand": start_command,
+        }
+
+    req = urllib.request.Request(f"{sidecar_url}/health", method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
+            if 200 <= resp.status < 300:
+                data = json.loads(resp.read().decode("utf-8"))
+                return {
+                    "available": bool(data.get("ok", True)),
+                    "lipcnReady": bool(data.get("lipcnReady", False)),
+                    "sidecarUrl": sidecar_url,
+                    "startCommand": start_command,
+                }
+    except (urllib.error.URLError, OSError, json.JSONDecodeError):
+        pass
+    return {
+        "available": False,
+        "lipcnReady": False,
+        "sidecarUrl": sidecar_url,
+        "startCommand": start_command,
+    }
+
+
+def _forward_to_lipcn_sidecar(body: dict[str, Any]) -> tuple[bool, int, dict[str, Any]]:
+    import urllib.error
+    import urllib.request
+
+    sidecar_url = _lipcn_sidecar_url()
+    if not sidecar_url:
+        return False, 0, {}
+
+    req = urllib.request.Request(
+        f"{sidecar_url}/api/lip-reading",
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=1800) as resp:
+            return True, resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_payload = json.loads(raw)
+        except json.JSONDecodeError:
+            err_payload = {"detail": raw or str(exc)}
+        return True, exc.code, err_payload
+    except (urllib.error.URLError, OSError):
+        return False, 0, {}
+
+
+def _sidecar_hint() -> str:
+    return (
+        "LipCN 本地侧车未启动（App Sandbox 下无法直接执行外部 LipCN 解释器）。"
+        f"请先在终端运行：\n{_lipcn_sidecar_start_command()}"
+    )
+
+
+@app.get("/api/lip-reading/status")
+async def lip_reading_status(request: Request) -> JSONResponse:
+    if not _client_is_loopback(request):
+        raise HTTPException(status_code=403, detail="Lip reading is local-only.")
+    payload = await asyncio.to_thread(_probe_lipcn_sidecar)
+    return JSONResponse(payload)
+
+
+@app.post("/api/lip-reading")
+async def run_lip_reading(request: Request) -> JSONResponse:
+    if not _client_is_loopback(request):
+        raise HTTPException(status_code=403, detail="Lip reading is local-only.")
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid JSON body.")
+
+    raw_input = str(body.get("inputPath") or "").strip()
+    if not raw_input:
+        raise HTTPException(status_code=400, detail="inputPath is required.")
+
+    auto_silence = bool(body.get("autoSilence", False))
+    start_val = str(body.get("start") or "").strip()
+    end_val = str(body.get("end") or "").strip()
+    if not auto_silence and (not start_val or not end_val):
+        raise HTTPException(status_code=400, detail="Specify start and end, or enable autoSilence.")
+
+    # Prefer local unsandboxed LipCN HTTP sidecar (required under App Sandbox).
+    reached, status_code, sidecar_payload = await asyncio.to_thread(_forward_to_lipcn_sidecar, body)
+    if reached:
+        if 200 <= status_code < 300:
+            return JSONResponse(sidecar_payload)
+        detail = str(sidecar_payload.get("detail") or "LipCN sidecar error")
+        raise HTTPException(status_code=status_code, detail=detail)
+
+    media_path = Path(raw_input).expanduser()
+    if not media_path.is_file():
+        raise HTTPException(status_code=404, detail=f"Media file not found: {media_path}")
+
+    script_path, lipcn_dir = _resolve_lip_reading_paths()
+    if script_path is None or lipcn_dir is None:
+        raise HTTPException(status_code=503, detail=_sidecar_hint())
+
+    lip_split = bool(body.get("lipSplit", True))
+    target_utterance = float(body.get("targetUtterance", 6.0) or 6.0)
+    beam_size = max(1, int(body.get("beamSize", 40) or 40))
+    ctc_weight = float(body.get("ctcWeight", 0.1) or 0.1)
+    reverse_weight = float(body.get("reverseWeight", 0.3) or 0.3)
+    top_k = max(1, min(5, int(body.get("topK", 3) or 3)))
+
+    work_dir = JOB_DIR / f"lipread_{uuid.uuid4().hex}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    out_json = work_dir / "result.json"
+
+    cmd: list[str] = [
+        sys.executable,
+        str(script_path),
+        str(media_path),
+        "--engine",
+        "lipcn",
+        "--lipcn-dir",
+        str(lipcn_dir),
+        "--beam-size",
+        str(beam_size),
+        "--ctc-weight",
+        str(ctc_weight),
+        "--reverse-weight",
+        str(reverse_weight),
+        "--target-utterance",
+        str(target_utterance),
+        "--top-k",
+        str(top_k),
+        "--out-json",
+        str(out_json),
+    ]
+    if auto_silence:
+        cmd.append("--auto-silence")
+    else:
+        cmd.extend(["--start", start_val, "--end", end_val])
+    if not lip_split:
+        cmd.append("--no-lip-split")
+
+    def _execute() -> dict[str, Any]:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(BASE_DIR),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0 or not out_json.is_file():
+            detail = (proc.stderr or proc.stdout or "LipCN process failed").strip()
+            if "Operation not permitted" in detail or "PermissionError" in detail:
+                raise PermissionError(_sidecar_hint())
+            raise RuntimeError(detail[-2000:])
+        return json.loads(out_json.read_text(encoding="utf-8"))
+
+    try:
+        payload = await asyncio.to_thread(_execute)
+    except PermissionError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+    return JSONResponse(payload)
 
 def main() -> None:
     import uvicorn

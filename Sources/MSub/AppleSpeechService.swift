@@ -28,6 +28,8 @@ enum AppleSpeechService {
     ///   - url: Local audio file URL (already in a format AVAudioFile can read).
     ///   - locale: Recognition locale; accepts equivalent supported locales only.
     ///   - timeOffset: Added to each cue's start/end (used when the source was clipped).
+    ///   - maxCharsPerLine: Splits long utterances using word-level audioTimeRange when > 0.
+    ///   - hotwordContext: Optional explicit `wrong=>right` rules applied after recognition.
     ///   - onProgress: Reports progress in `[0, 1]`. Best-effort.
     static func transcribe(
         url: URL,
@@ -35,6 +37,8 @@ enum AppleSpeechService {
         timeOffset: Double = 0,
         fastResults: Bool = false,
         etiquetteFilter: Bool = false,
+        maxCharsPerLine: Int = 18,
+        hotwordContext: String = "",
         onProgress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> [SubtitleCue] {
         try Task.checkCancellation()
@@ -75,7 +79,10 @@ enum AppleSpeechService {
 
         let analyzer = SpeechAnalyzer(modules: [transcriber])
 
-        let collector = ResultCollector()
+        let collector = ResultCollector(
+            maxCharsPerLine: maxCharsPerLine,
+            hotwordContext: hotwordContext
+        )
         let resultsTask = Task {
             for try await result in transcriber.results {
                 try Task.checkCancellation()
@@ -114,7 +121,17 @@ enum AppleSpeechService {
     }
 
     private actor ResultCollector {
+        private static let sentenceBreakers: Set<Character> = [
+            "。", "！", "？", "，", "；", "：", ".", "!", "?", ",", ";", ":"
+        ]
+        private let maxCharsPerLine: Int
+        private let hotwordContext: String
         private var working: [SubtitleCue] = []
+
+        init(maxCharsPerLine: Int, hotwordContext: String) {
+            self.maxCharsPerLine = maxCharsPerLine
+            self.hotwordContext = hotwordContext
+        }
 
         func append(
             result: SpeechTranscriber.Result,
@@ -131,19 +148,104 @@ enum AppleSpeechService {
             let end = CMTimeGetSeconds(range.end)
             guard start.isFinite, end.isFinite, end > start else { return }
 
-            let cue = SubtitleCue(
-                index: working.count + 1,
-                start: max(0, start + timeOffset),
-                end: max(start + 0.05, end + timeOffset),
-                text: plain,
-                confidence: nil,
-                speaker: nil
+            let pieces = splitByWordTiming(
+                attributed: attributed,
+                fallbackText: plain,
+                fallbackStart: start,
+                fallbackEnd: end
             )
-            working.append(cue)
+            for piece in pieces {
+                let corrected = NativeHotwordCorrector.apply(to: piece.text, context: hotwordContext)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !corrected.isEmpty else { continue }
+                let cueStart = max(0, piece.start + timeOffset)
+                let cueEnd = max(cueStart + 0.05, piece.end + timeOffset)
+                working.append(
+                    SubtitleCue(
+                        index: working.count + 1,
+                        start: cueStart,
+                        end: cueEnd,
+                        text: corrected,
+                        confidence: nil,
+                        speaker: nil
+                    )
+                )
+            }
 
             if totalSeconds > 0 {
                 onProgress(min(0.99, end / totalSeconds))
             }
+        }
+
+        private func splitByWordTiming(
+            attributed: AttributedString,
+            fallbackText: String,
+            fallbackStart: Double,
+            fallbackEnd: Double
+        ) -> [(text: String, start: Double, end: Double)] {
+            let limit = maxCharsPerLine > 0 ? max(8, maxCharsPerLine) : 0
+            guard limit > 0, fallbackText.count > limit else {
+                return [(fallbackText, fallbackStart, fallbackEnd)]
+            }
+
+            var timedRuns: [(text: String, start: Double, end: Double)] = []
+            for run in attributed.runs {
+                let slice = String(attributed[run.range].characters)
+                guard !slice.isEmpty else { continue }
+                if let timeRange = run.audioTimeRange {
+                    let s = CMTimeGetSeconds(timeRange.start)
+                    let e = CMTimeGetSeconds(timeRange.end)
+                    if s.isFinite, e.isFinite, e >= s {
+                        timedRuns.append((slice, s, max(s, e)))
+                        continue
+                    }
+                }
+                if let last = timedRuns.last {
+                    timedRuns[timedRuns.count - 1] = (last.text + slice, last.start, last.end)
+                } else {
+                    timedRuns.append((slice, fallbackStart, fallbackEnd))
+                }
+            }
+
+            guard timedRuns.count > 1 else {
+                return [(fallbackText, fallbackStart, fallbackEnd)]
+            }
+
+            var output: [(text: String, start: Double, end: Double)] = []
+            var bufText = ""
+            var bufStart: Double?
+            var bufEnd = fallbackStart
+
+            func flush() {
+                let trimmed = bufText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty, let s = bufStart {
+                    output.append((trimmed, s, max(s + 0.05, bufEnd)))
+                }
+                bufText = ""
+                bufStart = nil
+            }
+
+            for item in timedRuns {
+                let trimmedBufCount = bufText.trimmingCharacters(in: .whitespacesAndNewlines).count
+                let candidateCount = trimmedBufCount + item.text.count
+                if trimmedBufCount > 0 && candidateCount > limit {
+                    flush()
+                }
+                if bufStart == nil {
+                    bufStart = item.start
+                }
+                bufText += item.text
+                bufEnd = max(bufEnd, item.end)
+
+                let trimmedNow = bufText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let lastChar = trimmedNow.last,
+                   Self.sentenceBreakers.contains(lastChar),
+                   trimmedNow.count >= max(4, limit / 2) {
+                    flush()
+                }
+            }
+            flush()
+            return output.isEmpty ? [(fallbackText, fallbackStart, fallbackEnd)] : output
         }
 
         func cues() -> [SubtitleCue] { working }

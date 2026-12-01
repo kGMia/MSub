@@ -161,12 +161,27 @@ enum NativeQwenRepetition {
     static func hasPhraseLoop(_ text: String) -> Bool {
         let chars = Array(String(text.suffix(8192)).lowercased().unicodeScalars
             .filter { CharacterSet.alphanumerics.contains($0) }.suffix(4096))
-        let maximum = min(80, chars.count / 4)
-        guard maximum >= 4 else { return false }
-        for width in 4...maximum {
+        let count = chars.count
+        guard count >= 8 else { return false }
+        // Single-character runaway loop (>= 8 identical characters in a row).
+        var singleRun = 0
+        for index in 1..<count {
+            singleRun = chars[index] == chars[index - 1] ? singleRun + 1 : 0
+            if singleRun >= 7 { return true }
+        }
+        let maximum = min(80, count / 4)
+        guard maximum >= 2 else { return false }
+        for width in 2...maximum {
             var run = 0
-            let needed = max(3 * width, 24 - width)
-            for index in width..<chars.count {
+            let needed: Int
+            if width == 2 {
+                needed = 8 // >= 5 consecutive copies (10 chars)
+            } else if width == 3 {
+                needed = 9 // >= 4 consecutive copies (12 chars)
+            } else {
+                needed = max(3 * width, 24 - width)
+            }
+            for index in width..<count {
                 run = chars[index] == chars[index - width] ? run + 1 : 0
                 if run >= needed { return true }
             }
@@ -176,5 +191,103 @@ enum NativeQwenRepetition {
 
     static func acceptsRetry(_ text: String) -> Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasPhraseLoop(text)
+    }
+}
+
+/// Lightweight zero-latency 80 Hz high-pass filter + RMS/peak normalization
+/// for native 16 kHz mono float audio (matches the backend speech clarity pass).
+enum NativeAudioPreprocessor {
+    static func preprocess(_ samples: [Float], sampleRate: Float = 16000) -> [Float] {
+        guard !samples.isEmpty else { return samples }
+        if ProcessInfo.processInfo.environment["MSUB_AUDIO_PREPROCESS"] == "0" {
+            return samples
+        }
+        let dt: Float = 1.0 / max(sampleRate, 1.0)
+        let rc: Float = 1.0 / (2.0 * Float.pi * 80.0)
+        let alpha: Float = rc / (rc + dt)
+
+        var filtered = [Float](repeating: 0, count: samples.count)
+        var prevIn: Float = samples[0]
+        var prevOut: Float = 0
+        var sumSq: Double = 0
+        var peak: Float = 0
+        for i in 0..<samples.count {
+            let x = samples[i]
+            let y = alpha * (prevOut + x - prevIn)
+            prevIn = x
+            prevOut = y
+            filtered[i] = y
+            sumSq += Double(y) * Double(y)
+            let a = abs(y)
+            if a > peak { peak = a }
+        }
+
+        let rms = Float(sqrt(sumSq / Double(samples.count)))
+        guard rms > 1e-4, peak > 1e-4 else { return filtered }
+        let targetRMS: Float = 0.08
+        let maxGain: Float = 8.0
+        let gain = min(maxGain, min(targetRMS / rms, 0.92 / peak))
+        guard abs(gain - 1.0) > 0.05 else { return filtered }
+        for i in 0..<filtered.count {
+            filtered[i] = max(-0.98, min(0.98, filtered[i] * gain))
+        }
+        return filtered
+    }
+}
+
+/// Handles explicit `wrong=>right` rules for native Swift ASR engines while
+/// keeping clean target terms for prompt conditioning.
+enum NativeHotwordCorrector {
+    private static let separators = CharacterSet(charactersIn: "\r\n,，;；、\t")
+    private static let ruleMarkers = ["=>", "->", "="]
+
+    static func promptContext(from raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let tokens = trimmed.components(separatedBy: separators)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        var terms: [String] = []
+        for token in tokens {
+            if let (_, dst) = splitRule(token) {
+                terms.append(dst)
+            } else {
+                terms.append(token)
+            }
+        }
+        return terms.joined(separator: ", ")
+    }
+
+    static func apply(to text: String, context: String) -> String {
+        let trimmed = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !trimmed.isEmpty else { return text }
+        var rules: [(src: String, dst: String)] = []
+        for rawToken in trimmed.components(separatedBy: separators) {
+            let token = rawToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let pair = splitRule(token) {
+                rules.append(pair)
+            }
+        }
+        guard !rules.isEmpty else { return text }
+        rules.sort { $0.src.count > $1.src.count }
+        var updated = text
+        for rule in rules where updated.contains(rule.src) {
+            updated = updated.replacingOccurrences(of: rule.src, with: rule.dst)
+        }
+        return updated
+    }
+
+    private static func splitRule(_ token: String) -> (src: String, dst: String)? {
+        for marker in ruleMarkers {
+            if let range = token.range(of: marker) {
+                let src = String(token[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let dst = String(token[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !src.isEmpty, !dst.isEmpty, src != dst {
+                    return (src, dst)
+                }
+                return nil
+            }
+        }
+        return nil
     }
 }

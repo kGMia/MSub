@@ -103,7 +103,7 @@ final class TranscriptionSettings {
     var vadThreshold = -38.0
     var fireRedVADThreshold = 0.4
     var fireRedVADSmoothWindow = 5
-    var vadMaxSegment = 5.0
+    var vadMaxSegment = 12.0
     var vadSilence = 0.28
     var vadSearch = 0.75
     var vadMinSpeech = 0.2
@@ -258,8 +258,17 @@ final class TranscriptionSettings {
     }
 
     var availableModelVariants: [ASRModelVariant] {
-        guard effectiveASREngine == .qwen3 else { return [] }
+        guard effectiveASREngine == .qwen3 || effectiveASREngine == .mimo else { return [] }
         if let variants = currentModelInfo?.variants, !variants.isEmpty { return variants }
+        if effectiveASREngine == .mimo {
+            return [
+                ASRModelVariant(repo: "mlx-community/MiMo-V2.5-ASR-MLX-4bit", title: "MiMo V2.5 · 4bit",
+                    localModel: currentModelInfo?.localModel ?? "",
+                    localModelAvailable: currentModelInfo?.localModelAvailable ?? false, language: nil),
+                ASRModelVariant(repo: "carloshuang1224/MiMo-V2.5-ASR-MLX-BF16", title: "MiMo V2.5 · BF16",
+                    localModel: "", localModelAvailable: false, language: nil)
+            ]
+        }
         // Older cached/backend catalogs remain usable; refresh after downloading
         // through Model Manager to resolve an installed native model directory.
         return [
@@ -269,6 +278,20 @@ final class TranscriptionSettings {
             ASRModelVariant(repo: "ph0ryn/Qwen3-ASR-1.7B-JA-MLX-bf16", title: "Qwen3-ASR 1.7B JA · bf16",
                             localModel: "", localModelAvailable: false, language: .ja)
         ]
+    }
+
+    func registerLocalMiMoVariant(_ variant: ASRModelVariant?) {
+        guard let variant, let index = modelCatalog.firstIndex(where: { $0.engine == .mimo }) else { return }
+        var variants = modelCatalog[index].variants ?? []
+        if variants.isEmpty {
+            let general = modelCatalog[index]
+            variants.append(ASRModelVariant(repo: "mlx-community/MiMo-V2.5-ASR-MLX-4bit",
+                title: "MiMo V2.5 · 4bit", localModel: general.localModel,
+                localModelAvailable: general.localModelAvailable, language: nil))
+        }
+        variants.removeAll { $0.repo == variant.repo }
+        variants.append(variant)
+        modelCatalog[index].variants = variants
     }
 
     func registerLocalQwenVariant(_ variant: ASRModelVariant?) {
@@ -299,7 +322,7 @@ final class TranscriptionSettings {
         case .sensevoice:
             return [.auto, .zh, .en, .yue, .ja, .ko, .nospeech]
         case .mimo:
-            return [.zh, .en]
+            return [.auto, .zh, .yue, .en]
         case .mega:
             return [
                 .auto,
@@ -371,7 +394,7 @@ final class TranscriptionSettings {
         case .funasr:
             return [.auto, .zh, .en, .ja, .yue]
         case .apple:
-            return [.zh, .en, .yue, .ja, .ko]
+            return [.zh, .en, .yue, .ja, .ko, .fr, .de, .es, .pt, .it, .ru, .ar, .tr, .vi, .th, .indonesian, .nl, .pl, .sv]
         case .fireredasr2, .auto:
             return [.auto]
         }
@@ -490,7 +513,7 @@ final class TranscriptionSettings {
         vadThreshold = -38.0
         fireRedVADThreshold = 0.4
         fireRedVADSmoothWindow = 5
-        vadMaxSegment = 5.0
+        vadMaxSegment = 12.0
         vadSilence = 0.28
         vadSearch = 0.75
         vadMinSpeech = 0.2
@@ -926,7 +949,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
         vadThreshold = -38.0
         fireRedVADThreshold = 0.4
         fireRedVADSmoothWindow = 5
-        vadMaxSegment = 5.0
+        vadMaxSegment = 12.0
         vadSilence = 0.28
         vadSearch = 0.75
         vadMinSpeech = 0.2
@@ -972,7 +995,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
             vadThreshold = -44.0
             fireRedVADThreshold = 0.3
             fireRedVADSmoothWindow = 7
-            vadMaxSegment = 5.0
+            vadMaxSegment = 8.0
             vadSilence = 0.34
             vadSearch = 1.0
             vadMinSpeech = 0.1
@@ -1011,7 +1034,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
             vadThreshold = -41.0
             fireRedVADThreshold = 0.34
             fireRedVADSmoothWindow = 7
-            vadMaxSegment = 7.5
+            vadMaxSegment = 12.0
             vadSilence = 0.32
             vadSearch = 1.1
             vadMinSpeech = 0.12

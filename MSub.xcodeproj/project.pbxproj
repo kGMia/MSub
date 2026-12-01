@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		DAF800000000000000000001 /* PreparedAudioCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF800000000000000000002 /* PreparedAudioCache.swift */; };
 		000000000000000000000101 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000201 /* APIClient.swift */; };
 		000000000000000000000102 /* BackendService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000202 /* BackendService.swift */; };
 		000000000000000000000103 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000203 /* ContentView.swift */; };
@@ -25,6 +24,8 @@
 		000000000000000000000110 /* SubtitleCueViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000211 /* SubtitleCueViews.swift */; };
 		000000000000000000000111 /* NativeQwenService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000212 /* NativeQwenService.swift */; };
 		000000000000000000000112 /* MLXAudioSTT in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000702 /* MLXAudioSTT */; };
+		000000000000000000000131 /* NativeQwenSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000231 /* NativeQwenSupport.swift */; };
+		000000000000000000000132 /* NativeQwenResidency.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000232 /* NativeQwenResidency.swift */; };
 		972EEEEB2FCE6E6C009F6645 /* AppLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 972EEEEA2FCE6E6C009F6645 /* AppLog.swift */; };
 		973399062FBE32A400FDA459 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 973399052FBE32A400FDA459 /* AppIcon.icon */; };
 		974075122FCAE5890019F9A1 /* NotificationsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 974075112FCAE5890019F9A1 /* NotificationsService.swift */; };
@@ -37,15 +38,15 @@
 		9798620E2FD1641A00D14772 /* README.zh-Hant.md in Resources */ = {isa = PBXBuildFile; fileRef = 9798620D2FD1641A00D14772 /* README.zh-Hant.md */; };
 		97E76DA82FD0722E0044D7D8 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 97E76DA62FD0722E0044D7D8 /* README.md */; };
 		97E76DA92FD0722E0044D7D8 /* README.zh-CN.md in Resources */ = {isa = PBXBuildFile; fileRef = 97E76DA72FD0722E0044D7D8 /* README.zh-CN.md */; };
+		DAC310000000000000000001 /* SubtitleEditHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC310000000000000000002 /* SubtitleEditHistory.swift */; };
 		DAF700000000000000000001 /* SubtitleDraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF700000000000000000002 /* SubtitleDraftStore.swift */; };
 		DAF700000000000000000003 /* SubtitleQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF700000000000000000004 /* SubtitleQuality.swift */; };
 		DAF700000000000000000005 /* NativeFireRedVAD.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF700000000000000000006 /* NativeFireRedVAD.swift */; };
-		000000000000000000000131 /* NativeQwenSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000231 /* NativeQwenSupport.swift */; };
-		000000000000000000000132 /* NativeQwenResidency.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000232 /* NativeQwenResidency.swift */; };
+		DAF800000000000000000001 /* PreparedAudioCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF800000000000000000002 /* PreparedAudioCache.swift */; };
+		DAF900000000000000000001 /* LipReadingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF900000000000000000002 /* LipReadingSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		DAF800000000000000000002 /* PreparedAudioCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedAudioCache.swift; sourceTree = "<group>"; };
 		000000000000000000000201 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		000000000000000000000202 /* BackendService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendService.swift; sourceTree = "<group>"; };
 		000000000000000000000203 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -64,6 +65,8 @@
 		000000000000000000000210 /* TimelineEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineEditor.swift; sourceTree = "<group>"; };
 		000000000000000000000211 /* SubtitleCueViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleCueViews.swift; sourceTree = "<group>"; };
 		000000000000000000000212 /* NativeQwenService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenService.swift; sourceTree = "<group>"; };
+		000000000000000000000231 /* NativeQwenSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenSupport.swift; sourceTree = "<group>"; };
+		000000000000000000000232 /* NativeQwenResidency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenResidency.swift; sourceTree = "<group>"; };
 		000000000000000000000301 /* MSub.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MSub.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		972EEEEA2FCE6E6C009F6645 /* AppLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLog.swift; sourceTree = "<group>"; };
 		973399052FBE32A400FDA459 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -78,11 +81,12 @@
 		979A48422FBF74DD00FEF70A /* MSub-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "MSub-Info.plist"; sourceTree = SOURCE_ROOT; };
 		97E76DA62FD0722E0044D7D8 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		97E76DA72FD0722E0044D7D8 /* README.zh-CN.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "README.zh-CN.md"; sourceTree = "<group>"; };
+		DAC310000000000000000002 /* SubtitleEditHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleEditHistory.swift; sourceTree = "<group>"; };
 		DAF700000000000000000002 /* SubtitleDraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleDraftStore.swift; sourceTree = "<group>"; };
 		DAF700000000000000000004 /* SubtitleQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleQuality.swift; sourceTree = "<group>"; };
 		DAF700000000000000000006 /* NativeFireRedVAD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeFireRedVAD.swift; sourceTree = "<group>"; };
-		000000000000000000000231 /* NativeQwenSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenSupport.swift; sourceTree = "<group>"; };
-		000000000000000000000232 /* NativeQwenResidency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenResidency.swift; sourceTree = "<group>"; };
+		DAF800000000000000000002 /* PreparedAudioCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedAudioCache.swift; sourceTree = "<group>"; };
+		DAF900000000000000000002 /* LipReadingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LipReadingSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -118,6 +122,7 @@
 				00000000000000000000020C /* AudioEventSegmentMarker.swift */,
 				000000000000000000000202 /* BackendService.swift */,
 				000000000000000000000203 /* ContentView.swift */,
+				DAC310000000000000000002 /* SubtitleEditHistory.swift */,
 				000000000000000000000204 /* HuzSubtitleMacApp.swift */,
 				000000000000000000000205 /* Localization.swift */,
 				00000000000000000000020B /* LocalizationCatalogReferences.swift */,
@@ -141,6 +146,7 @@
 				974075152FCAE6480019F9A1 /* AppleSpeechService.swift */,
 				974075172FCAEA950019F9A1 /* TranslationService.swift */,
 				974075192FCAEB210019F9A1 /* TranslationSheet.swift */,
+				DAF900000000000000000002 /* LipReadingSheet.swift */,
 				9740751B2FCB43230019F9A1 /* FolderAuthorizationStore.swift */,
 				972EEEEA2FCE6E6C009F6645 /* AppLog.swift */,
 			);
@@ -276,7 +282,9 @@
 				974075142FCAE5EE0019F9A1 /* AppIntents.swift in Sources */,
 				000000000000000000000102 /* BackendService.swift in Sources */,
 				9740751A2FCAEB210019F9A1 /* TranslationSheet.swift in Sources */,
+				DAF900000000000000000001 /* LipReadingSheet.swift in Sources */,
 				000000000000000000000103 /* ContentView.swift in Sources */,
+				DAC310000000000000000001 /* SubtitleEditHistory.swift in Sources */,
 				9740751C2FCB43230019F9A1 /* FolderAuthorizationStore.swift in Sources */,
 				974075122FCAE5890019F9A1 /* NotificationsService.swift in Sources */,
 				000000000000000000000104 /* HuzSubtitleMacApp.swift in Sources */,
@@ -440,7 +448,7 @@
 				CODE_SIGN_ENTITLEMENTS = MSub.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 23;
+				CURRENT_PROJECT_VERSION = 25;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -473,7 +481,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = YES;
-				CURRENT_PROJECT_VERSION = 23;
+				CURRENT_PROJECT_VERSION = 25;
 				DEAD_CODE_STRIPPING = YES;
 				DEPLOYMENT_POSTPROCESSING = YES;
 				DEVELOPMENT_TEAM = "";

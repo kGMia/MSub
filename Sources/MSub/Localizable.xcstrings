@@ -148,6 +148,9 @@
         }
       }
     },
+    "%lld." : {
+
+    },
     "%lld/%lld" : {
       "localizations" : {
         "en" : {
@@ -157,6 +160,15 @@
           }
         }
       }
+    },
+    "1:40" : {
+
+    },
+    "6.0" : {
+
+    },
+    "36.6" : {
+
     },
     "action.copy" : {
       "localizations" : {
@@ -237,6 +249,12 @@
           }
         }
       }
+    },
+    "Auto Silence" : {
+
+    },
+    "Auto-split short sentences by mouth pauses" : {
+
     },
     "backend.check" : {
       "localizations" : {
@@ -349,6 +367,12 @@
           }
         }
       }
+    },
+    "Beam Size" : {
+
+    },
+    "Beam 宽度" : {
+
     },
     "bilingual.enable" : {
       "extractionState" : "manual",
@@ -655,6 +679,36 @@
           }
         }
       }
+    },
+    "Cache" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Checking LipCN sidecar…" : {
+
+    },
+    "Chinese Lip Reading (LipCN)" : {
+
+    },
+    "Clear" : {
+
+    },
+    "Clear Download Cache" : {
+
+    },
+    "Clear Media & Temp" : {
+
+    },
+    "Clear Model Download Cache?" : {
+
+    },
+    "Copied" : {
+
+    },
+    "Copy Command" : {
+
     },
     "cueList.reason" : {
       "extractionState" : "extracted_with_value",
@@ -3269,6 +3323,9 @@
         }
       }
     },
+    "End (sec or MM:SS)" : {
+
+    },
     "error.title" : {
       "localizations" : {
         "en" : {
@@ -3799,7 +3856,31 @@
         }
       }
     },
+    "Lip Reading" : {
+
+    },
+    "Lip-Reading Candidates" : {
+
+    },
+    "LipCN sidecar connected (ready)" : {
+
+    },
+    "LipCN sidecar offline" : {
+
+    },
+    "LipCN 侧车已连接（就绪）" : {
+
+    },
+    "LipCN 侧车未运行" : {
+
+    },
     "Loading" : {
+
+    },
+    "Local Cache Usage" : {
+
+    },
+    "Media duration: %@" : {
 
     },
     "Media File" : {
@@ -3843,6 +3924,12 @@
           }
         }
       }
+    },
+    "Merge into subtitles" : {
+
+    },
+    "Merge Mode" : {
+
     },
     "model.profile.quality" : {
       "localizations" : {
@@ -5406,6 +5493,18 @@
         }
       }
     },
+    "Refresh cache usage" : {
+
+    },
+    "Refresh sidecar status" : {
+
+    },
+    "Removes HuggingFace, ModelScope, and uv download caches (%@). Installed local models are preserved." : {
+
+    },
+    "Replace overlapping cues" : {
+
+    },
     "review.advance" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5666,6 +5765,12 @@
           }
         }
       }
+    },
+    "Run Lip Reading" : {
+
+    },
+    "Run visual lip reading on muted segments of \"%@\" with automatic mouth-pause splitting." : {
+
     },
     "s" : {
 
@@ -6489,6 +6594,12 @@
         }
       }
     },
+    "Sidecar connected, LipCN env missing" : {
+
+    },
+    "Start (sec or MM:SS)" : {
+
+    },
     "Start Transcription" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6800,6 +6911,15 @@
           }
         }
       }
+    },
+    "Target" : {
+
+    },
+    "Target Range" : {
+
+    },
+    "Time Range" : {
+
     },
     "timing.calibration.first" : {
       "extractionState" : "manual",
@@ -7268,6 +7388,9 @@
         }
       }
     },
+    "Unload RAM Models" : {
+
+    },
     "update.available.message" : {
       "localizations" : {
         "en" : {
@@ -7428,6 +7551,9 @@
         }
       }
     },
+    "Uses CNVSRC 2025 + CMLR LM (if installed) and keeps Top-3 candidates for one-click switching in the editor." : {
+
+    },
     "vad.status.pyannoteMissing" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -7438,6 +7564,102 @@
           }
         }
       }
+    },
+    "中文唇语补全 (LipCN)" : {
+
+    },
+    "侧车已连接，但未检测到 LipCN 环境" : {
+
+    },
+    "写入方式" : {
+
+    },
+    "取消" : {
+
+    },
+    "合并插入当前字幕" : {
+
+    },
+    "唇语补全" : {
+
+    },
+    "唇语识别候选" : {
+
+    },
+    "复制启动命令" : {
+
+    },
+    "对「%@」的静音片段进行视觉唇语识别，并自动按嘴部停顿切分短句。" : {
+
+    },
+    "将删除 HuggingFace、ModelScope 与 uv 下载缓存（%@），不会删除已安装的本地模型。" : {
+
+    },
+    "已复制命令" : {
+
+    },
+    "开始唇语识别" : {
+
+    },
+    "开始时间 (秒 或 MM:SS)" : {
+
+    },
+    "指定时间段" : {
+
+    },
+    "按嘴部停顿自动切短句（推荐）" : {
+
+    },
+    "替换重叠区间字幕" : {
+
+    },
+    "本地缓存占用" : {
+
+    },
+    "正在检测 LipCN 侧车状态…" : {
+
+    },
+    "清理" : {
+
+    },
+    "清理下载缓存" : {
+
+    },
+    "清理媒体与临时缓存" : {
+
+    },
+    "清理模型下载缓存？" : {
+
+    },
+    "目标短句" : {
+
+    },
+    "视频总时长：%@" : {
+
+    },
+    "结束时间 (秒 或 MM:SS)" : {
+
+    },
+    "缓存" : {
+
+    },
+    "自动检测静音段" : {
+
+    },
+    "识别范围" : {
+
+    },
+    "说明：自动使用 CNVSRC 2025 + CMLR 语言模型（若已安装）并保留 Top-3 候选，可在编辑器中一键切换。" : {
+
+    },
+    "释放内存模型" : {
+
+    },
+    "重新扫描缓存大小" : {
+
+    },
+    "重新检测侧车连接" : {
+
     }
   },
   "version" : "1.0"

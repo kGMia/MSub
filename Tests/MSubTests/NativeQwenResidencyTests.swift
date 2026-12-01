@@ -44,6 +44,7 @@ final class NativeQwenResidencyTests: XCTestCase {
         let small: UInt64 = 8 * 1024 * 1024 * 1024
         XCTAssertEqual(NativeQwenResidency.idleSeconds(environment: [:], physicalMemory: big), 45)
         XCTAssertEqual(NativeQwenResidency.idleSeconds(environment: [:], physicalMemory: small), 0)
+        XCTAssertEqual(NativeQwenResidency.idleSeconds(environment: [:], physicalMemory: 48 * 1024 * 1024 * 1024), 90)
         for (value, expected) in [("0", 0.0), ("-10", 0), ("1000", 120), ("12.5", 12.5), ("nan", 45), ("inf", 45), ("invalid", 45)] {
             XCTAssertEqual(NativeQwenResidency.idleSeconds(environment: ["MSUB_NATIVE_QWEN_IDLE_SECONDS": value], physicalMemory: big), expected)
         }

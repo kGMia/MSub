@@ -108,32 +108,6 @@ struct WaveformCanvas: View, Equatable {
     }
 }
 
-private struct WaveformShape: Shape {
-    let samples: [CGFloat]
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        guard !samples.isEmpty else {
-            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-            return path
-        }
-
-        let step = rect.width / CGFloat(samples.count)
-        for (index, sample) in samples.enumerated() {
-            let amplitude = min(max(sample, 0), 1)
-            let height = max(1, rect.height * amplitude)
-            let x = rect.minX + CGFloat(index) * step
-            let y = rect.midY - height / 2
-            path.addRoundedRect(
-                in: CGRect(x: x, y: y, width: max(1, step * 0.7), height: height),
-                cornerSize: CGSize(width: 1, height: 1)
-            )
-        }
-        return path
-    }
-}
-
 /// Resolves a media URL to a URL that AVFoundation can fully play and read.
 /// For natively-supported containers it returns the original URL untouched.
 /// For containers AVFoundation only partially understands (MKV, AVI, WMV…) it
@@ -281,6 +255,7 @@ private actor VideoRemuxCache {
             // very first remux of a file whose codec tag AVPlayer can't read
             // would slip through and present a "video player" with no image.
             if await Self.isUsable(produced) {
+                MediaCachePruner.enforceLimitsInBackground()
                 return produced
             }
             NSLog("[MSub] Remuxed MP4 at %@ is not playable; discarding.", produced.path)
@@ -371,11 +346,45 @@ private actor VideoRemuxCache {
 /// Eviction is least-recently-used by `contentAccessDate` (falling back to
 /// `contentModificationDate`). We run on app launch from a background task;
 /// per-write pruning is intentionally skipped to keep extraction paths simple.
+struct CacheUsageSummary: Sendable, Equatable {
+    let videoRemuxBytes: Int64
+    let audioExtractBytes: Int64
+    let waveformBytes: Int64
+    let tempAndJobsBytes: Int64
+    let modelDownloadCacheBytes: Int64
+
+    var mediaAndTempBytes: Int64 {
+        videoRemuxBytes + audioExtractBytes + waveformBytes + tempAndJobsBytes
+    }
+
+    var totalBytes: Int64 {
+        mediaAndTempBytes + modelDownloadCacheBytes
+    }
+
+    static let empty = CacheUsageSummary(
+        videoRemuxBytes: 0,
+        audioExtractBytes: 0,
+        waveformBytes: 0,
+        tempAndJobsBytes: 0,
+        modelDownloadCacheBytes: 0
+    )
+}
+
 enum MediaCachePruner {
     /// Conservative defaults — large enough that frequently-revisited files
     /// stay hot, small enough to bound disk usage to a few GB total.
-    static let videoCacheLimit: Int64 = 5 * 1024 * 1024 * 1024  // 5 GB
-    static let audioCacheLimit: Int64 = 1 * 1024 * 1024 * 1024  // 1 GB
+    static let videoCacheLimit: Int64 = 5 * 1024 * 1024 * 1024    // 5 GB
+    static let audioCacheLimit: Int64 = 1 * 1024 * 1024 * 1024    // 1 GB
+    static let waveformCacheLimit: Int64 = 256 * 1024 * 1024      // 256 MB
+
+    private static let orphanedTempPrefixes: [String] = [
+        "MSub-native-preview-",
+        "MSub-frame-",
+        "MSubUpload-",
+        "msub-pcm-",
+        "msub-native-",
+        "msub-qwen-"
+    ]
 
     static func enforceLimitsInBackground() {
         Task.detached(priority: .utility) {
@@ -386,21 +395,112 @@ enum MediaCachePruner {
     static func enforceLimitsNow() {
         prune(directoryName: "MSub-remuxed-video-v1", maxBytes: videoCacheLimit)
         prune(directoryName: "MSub-extracted-audio-v2", maxBytes: audioCacheLimit)
+        if let waveformDir = waveformCacheDirectory() {
+            pruneDirectory(at: waveformDir, label: "WaveformCache", maxBytes: waveformCacheLimit)
+        }
     }
 
     static func removeTransientCaches() {
         removeCacheDirectory(named: "MSub-cue-clips")
         removeCacheDirectory(named: "MSub-selected-ranges")
+        if let backendTmp = cachesDirectory()?.appendingPathComponent("MSub/tmp", isDirectory: true) {
+            removeDirectoryIfExists(backendTmp)
+        }
+    }
+
+    static func cleanupOrphanedTempFiles(olderThan minimumAge: TimeInterval = 0) {
+        let tempDir = FileManager.default.temporaryDirectory
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: tempDir,
+            includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        let cutoff = minimumAge > 0 ? Date().addingTimeInterval(-minimumAge) : nil
+        for url in items {
+            let name = url.lastPathComponent
+            guard orphanedTempPrefixes.contains(where: { name.hasPrefix($0) }) else { continue }
+            if let cutoff {
+                let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
+                if modified > cutoff { continue }
+            }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    static func measureUsage() -> CacheUsageSummary {
+        let videoBytes = cachesDirectory().map {
+            directorySize(at: $0.appendingPathComponent("MSub-remuxed-video-v1", isDirectory: true))
+        } ?? 0
+        let audioBytes = cachesDirectory().map {
+            directorySize(at: $0.appendingPathComponent("MSub-extracted-audio-v2", isDirectory: true))
+        } ?? 0
+        let waveformBytes = waveformCacheDirectory().map { directorySize(at: $0) } ?? 0
+
+        var tempBytes: Int64 = 0
+        for base in cacheBaseDirectories() {
+            tempBytes += directorySize(at: base.appendingPathComponent("MSub-cue-clips", isDirectory: true))
+            tempBytes += directorySize(at: base.appendingPathComponent("MSub-selected-ranges", isDirectory: true))
+        }
+        if let backendTmp = cachesDirectory()?.appendingPathComponent("MSub/tmp", isDirectory: true) {
+            tempBytes += directorySize(at: backendTmp)
+        }
+        if let webJobsDir = applicationSupportDirectory()?.appendingPathComponent("MSub/web-jobs", isDirectory: true) {
+            tempBytes += directorySize(at: webJobsDir)
+        }
+        tempBytes += orphanedTempFilesSize()
+
+        var modelDownloadBytes: Int64 = 0
+        if let msubCaches = cachesDirectory()?.appendingPathComponent("MSub", isDirectory: true) {
+            for name in ["huggingface", "modelscope", "uv-cache"] {
+                modelDownloadBytes += directorySize(at: msubCaches.appendingPathComponent(name, isDirectory: true))
+            }
+        }
+
+        return CacheUsageSummary(
+            videoRemuxBytes: videoBytes,
+            audioExtractBytes: audioBytes,
+            waveformBytes: waveformBytes,
+            tempAndJobsBytes: tempBytes,
+            modelDownloadCacheBytes: modelDownloadBytes
+        )
+    }
+
+    static func clearMediaAndTempCaches() async {
+        removeCacheDirectory(named: "MSub-remuxed-video-v1")
+        removeCacheDirectory(named: "MSub-extracted-audio-v2")
+        removeTransientCaches()
+        cleanupOrphanedTempFiles(olderThan: 0)
+        await WaveformLoader.clearCache()
+        if let webJobsDir = applicationSupportDirectory()?.appendingPathComponent("MSub/web-jobs", isDirectory: true),
+           let items = try? FileManager.default.contentsOfDirectory(
+               at: webJobsDir,
+               includingPropertiesForKeys: nil,
+               options: [.skipsHiddenFiles]
+           ) {
+            for item in items {
+                try? FileManager.default.removeItem(at: item)
+            }
+        }
+    }
+
+    static func clearModelDownloadCaches() {
+        guard let msubCaches = cachesDirectory()?.appendingPathComponent("MSub", isDirectory: true) else {
+            return
+        }
+        for name in ["huggingface", "modelscope", "uv-cache"] {
+            removeDirectoryIfExists(msubCaches.appendingPathComponent(name, isDirectory: true))
+        }
     }
 
     private static func prune(directoryName: String, maxBytes: Int64) {
-        guard let cachesDir = try? FileManager.default.url(
-            for: .cachesDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: false
-        ) else { return }
+        guard let cachesDir = cachesDirectory() else { return }
         let dir = cachesDir.appendingPathComponent(directoryName, isDirectory: true)
+        pruneDirectory(at: dir, label: directoryName, maxBytes: maxBytes)
+    }
+
+    private static func pruneDirectory(at dir: URL, label: String, maxBytes: Int64) {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDirectory),
               isDirectory.boolValue else {
@@ -453,31 +553,87 @@ enum MediaCachePruner {
         if removedCount > 0 {
             NSLog(
                 "[MSub] Pruned %d files (%lld bytes) from %@",
-                removedCount, removedBytes, directoryName
+                removedCount, removedBytes, label
             )
         }
     }
 
     private static func removeCacheDirectory(named directoryName: String) {
         for base in cacheBaseDirectories() {
-            let dir = base.appendingPathComponent(directoryName, isDirectory: true)
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDirectory),
-                  isDirectory.boolValue else {
-                continue
-            }
-            try? FileManager.default.removeItem(at: dir)
+            removeDirectoryIfExists(base.appendingPathComponent(directoryName, isDirectory: true))
         }
     }
 
-    private static func cacheBaseDirectories() -> [URL] {
-        var directories: [URL] = []
-        if let cachesDir = try? FileManager.default.url(
+    private static func removeDirectoryIfExists(_ dir: URL) {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            return
+        }
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private static func orphanedTempFilesSize() -> Int64 {
+        let tempDir = FileManager.default.temporaryDirectory
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: tempDir,
+            includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total: Int64 = 0
+        for url in items {
+            let name = url.lastPathComponent
+            guard orphanedTempPrefixes.contains(where: { name.hasPrefix($0) }) else { continue }
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+            if values?.isDirectory == true {
+                total += directorySize(at: url)
+            } else if let size = values?.fileSize {
+                total += Int64(size)
+            }
+        }
+        return total
+    }
+
+    private static func directorySize(at url: URL) -> Int64 {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            return 0
+        }
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            guard let values = try? fileURL.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey]),
+                  values.isRegularFile == true else { continue }
+            total += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
+        }
+        return total
+    }
+
+    private static func cachesDirectory() -> URL? {
+        try? FileManager.default.url(
             for: .cachesDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
             create: false
-        ) {
+        )
+    }
+
+    private static func applicationSupportDirectory() -> URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    }
+
+    private static func waveformCacheDirectory() -> URL? {
+        applicationSupportDirectory()?.appendingPathComponent("MSub/WaveformCache", isDirectory: true)
+    }
+
+    private static func cacheBaseDirectories() -> [URL] {
+        var directories: [URL] = []
+        if let cachesDir = cachesDirectory() {
             directories.append(cachesDir)
         }
         directories.append(FileManager.default.temporaryDirectory)
@@ -488,12 +644,16 @@ enum MediaCachePruner {
 enum MediaProcessingCleanup {
     static func cleanupAfterLaunch() {
         MediaCachePruner.removeTransientCaches()
-        MediaCachePruner.enforceLimitsInBackground()
+        Task.detached(priority: .utility) {
+            MediaCachePruner.cleanupOrphanedTempFiles(olderThan: 600)
+            MediaCachePruner.enforceLimitsNow()
+        }
     }
 
     static func cleanupBeforeTerminate() {
         FFmpegRunner.terminateActiveProcesses()
         MediaCachePruner.removeTransientCaches()
+        MediaCachePruner.cleanupOrphanedTempFiles(olderThan: 0)
         MediaCachePruner.enforceLimitsNow()
     }
 }
@@ -523,7 +683,11 @@ private actor AudioExtractionCache {
         }
         let task = Task<URL?, Never>(priority: .utility) {
             guard !Task.isCancelled else { return nil }
-            return await Self.performExtraction(from: source, to: dest)
+            let result = await Self.performExtraction(from: source, to: dest)
+            if result != nil {
+                MediaCachePruner.enforceLimitsInBackground()
+            }
+            return result
         }
         inflight[key] = task
         let result = await withTaskCancellationHandler {
@@ -1181,6 +1345,10 @@ enum WaveformLoader {
         return await cache.samples(for: url, targetSamples: safeTargetSamples)
     }
 
+    static func clearCache() async {
+        await cache.clearAll()
+    }
+
     private static func readSamples(for url: URL, targetSamples: Int) async -> [CGFloat] {
         let asset = AVURLAsset(url: url)
         guard let track = (try? await asset.loadTracks(withMediaType: .audio))?.first,
@@ -1300,6 +1468,19 @@ enum WaveformLoader {
         // Allow a few high-resolution waveforms (~1M samples each) to coexist
         // in the cache so deep zooms stay instant after the first read.
         private let maxCachedSamples = 5_000_000
+
+        func clearAll() {
+            entries.removeAll()
+            guard let dir = Self.diskCacheURL,
+                  let files = try? FileManager.default.contentsOfDirectory(
+                      at: dir,
+                      includingPropertiesForKeys: nil,
+                      options: .skipsHiddenFiles
+                  ) else { return }
+            for file in files {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
 
         func samples(for url: URL, targetSamples: Int) async -> [CGFloat] {
             let key = cacheKey(for: url)

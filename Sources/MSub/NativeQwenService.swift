@@ -231,19 +231,27 @@ actor NativeQwenService {
                     let nextSamples = try await pendingRead.value
                     try Task.checkCancellation()
                     diagnostics.transition(to: .decoding)
-                    prepareEncodedPair([samples, nextSamples])
+                    prepareEncodedPair([
+                        NativeAudioPreprocessor.preprocess(samples),
+                        NativeAudioPreprocessor.preprocess(nextSamples),
+                    ])
                     try Task.checkCancellation()
                 }
                 // Capture only Sendable values. MLX model/arrays remain inside this
                 // actor, including while the uncancelled task drains a segment.
                 diagnostics.transition(to: .decoding)
+                let processedSamples = NativeAudioPreprocessor.preprocess(samples)
                 let decode = Task { [self] in
-                    try await decodeSegment(samples: samples, options: options)
+                    try await decodeSegment(samples: processedSamples, options: options)
                 }
                 let finalText = try await decode.value
                 try Task.checkCancellation()
                 diagnostics.transition(to: .postprocessing)
-                let text = Self.wrap(finalText.trimmingCharacters(in: .whitespacesAndNewlines), limit: options.lineCharacters)
+                let correctedText = NativeHotwordCorrector.apply(
+                    to: finalText.trimmingCharacters(in: .whitespacesAndNewlines),
+                    context: options.context
+                )
+                let text = Self.wrap(correctedText, limit: options.lineCharacters)
                 if !text.isEmpty {
                     let cue = SubtitleCue(
                         index: cues.count + 1,
@@ -308,7 +316,7 @@ actor NativeQwenService {
         var finalText: String?
         for try await event in model.generateStream(
             audio: input, maxTokens: max(1, min(options.maxTokens, 8192)),
-            temperature: 0, context: options.context, language: options.language,
+            temperature: 0, context: NativeHotwordCorrector.promptContext(from: options.context), language: options.language,
             chunkDuration: 30, minChunkDuration: 0,
             repetitionPenalty: options.repetitionPenalty,
             repetitionContextSize: options.repetitionContextSize

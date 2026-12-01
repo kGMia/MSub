@@ -8,6 +8,7 @@ private struct BackendManifest: Decodable {
     let sourceModelPath: String?
     let sourceSenseVoiceModelPath: String?
     let sourceMiMoModelPath: String?
+    let sourceMiMoBF16ModelPath: String?
     let sourceMiMoTokenizerPath: String?
     let sourceMegaModelPath: String?
     let sourceQwen3ModelPath: String?
@@ -105,6 +106,9 @@ final class BackendService {
         }
         if let mimoModelPath = bundledOrWorkspaceMiMoModel(in: workspace, allowAuthorizationPrompt: false) {
             environment["MSUB_MIMO_MODEL"] = mimoModelPath.path
+        }
+        if let variant = localMiMoBF16Variant() {
+            environment["MSUB_MIMO_BF16_MODEL"] = variant.localModel
         }
         if let megaModelPath = bundledOrWorkspaceMegaModel(in: workspace, allowAuthorizationPrompt: false) {
             environment["MSUB_MEGA_MODEL"] = megaModelPath.path
@@ -762,6 +766,17 @@ final class BackendService {
     }
 
     private func configureRuntimeDirectories(_ environment: inout [String: String]) {
+        if environment["LIPCN_CACHE_DIR"] == nil {
+            let realHome: String? = {
+                if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+                    return String(cString: dir)
+                }
+                return environment["HOME"]
+            }()
+            if let realHome, !realHome.isEmpty {
+                environment["LIPCN_CACHE_DIR"] = "\(realHome)/.cache/lipcn"
+            }
+        }
         guard let tempURL = appStorageURL(directory: .cachesDirectory, leaf: "tmp") else {
             return
         }
@@ -1075,6 +1090,80 @@ final class BackendService {
         }
 
         return nil
+    }
+
+    /// MiMo uses two sibling models. Grant their common parent before spawning
+    /// Python so the child inherits both security-scoped directory extensions.
+    func prepareMiMoModelAccess(modelPath: String) throws -> String {
+        var resolvedPath = modelPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let knownModels = [
+            "carloshuang1224/MiMo-V2.5-ASR-MLX-BF16": "MiMo-V2.5-ASR-MLX-BF16",
+            "mlx-community/MiMo-V2.5-ASR-MLX-4bit": "MiMo-V2.5-ASR-MLX-4bit"
+        ]
+        if let name = knownModels[resolvedPath], let workspace = findWorkspaceRoot() {
+            let manifest = (try? Data(contentsOf: workspace.appending(path: "backend-manifest.json")))
+                .flatMap { try? JSONDecoder().decode(BackendManifest.self, from: $0) }
+            let source = name.hasSuffix("BF16")
+                ? manifest?.sourceMiMoBF16ModelPath
+                    ?? manifest?.sourceMiMoModelPath.map {
+                        URL(fileURLWithPath: $0).deletingLastPathComponent().appending(path: name).path
+                    }
+                : manifest?.sourceMiMoModelPath
+            let envKey = name.hasSuffix("BF16") ? "MSUB_MIMO_BF16_MODEL" : "MSUB_MIMO_MODEL"
+            // Keep a manifest candidate even before permission is granted. An
+            // unreadable directory must not turn a local selection into a download.
+            let candidates = [ProcessInfo.processInfo.environment[envKey],
+                              appSupportModelDirectory(named: name)?.path,
+                              workspace.appending(path: "models/\(name)").path, source].compactMap { $0 }
+            resolvedPath = candidates.first(where: { isValidModelDirectory(URL(fileURLWithPath: $0)) })
+                ?? source ?? workspace.appending(path: "models/\(name)").path
+        }
+        guard resolvedPath.hasPrefix("/") || resolvedPath.hasPrefix("~") else {
+            throw NSError(domain: "MSub.ModelAccess", code: 2, userInfo: [NSLocalizedDescriptionKey:
+                "Select a local MiMo model folder containing config.json; install MiMo-Audio-Tokenizer beside it."])
+        }
+        let model = URL(fileURLWithPath: (resolvedPath as NSString).expandingTildeInPath).standardizedFileURL
+        let root = model.deletingLastPathComponent()
+        let tokenizer = root.appending(path: "MiMo-Audio-Tokenizer")
+        let configs = [model.appending(path: "config.json"), tokenizer.appending(path: "config.json")]
+        let readable = configs.allSatisfy { (try? Data(contentsOf: $0)) != nil }
+        let store = FolderAuthorizationStore.shared
+        if readable && (store.isFolderAuthorized(root) || model.path.hasPrefix(Bundle.main.bundleURL.path + "/")) {
+            return model.path
+        }
+        let chinese = currentAppLanguage() == .zh || currentAppLanguage() == .zhHant
+        let granted = store.promptForFolderAuthorization(initialURL: model,
+            message: chinese
+                ? "MiMo 需要同时读取 ASR 模型与 MiMo-Audio-Tokenizer。请选择包含这两个文件夹的 models 目录。"
+                : "MiMo needs both the ASR model and MiMo-Audio-Tokenizer. Select the models folder containing both directories.",
+            prompt: chinese ? "授权模型目录" : "Allow Model Folder")
+        guard granted, store.isFolderAuthorized(root),
+              configs.allSatisfy({ (try? Data(contentsOf: $0)) != nil }) else {
+            throw NSError(domain: "MSub.ModelAccess", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                chinese ? "未获得 MiMo 模型与音频分词器的读取权限，请选择它们共同所在的 models 目录。"
+                    : "MiMo model/tokenizer access was not granted. Select their shared models folder."])
+        }
+        // An already running child does not acquire newly granted extensions.
+        stop(waitForExit: true)
+        return model.path
+    }
+
+    /// Discover external BF16 weights even when Python runs from the app bundle.
+    func localMiMoBF16Variant() -> ASRModelVariant? {
+        guard let workspace = findWorkspaceRoot() else { return nil }
+        let manifest = (try? Data(contentsOf: workspace.appending(path: "backend-manifest.json")))
+            .flatMap { try? JSONDecoder().decode(BackendManifest.self, from: $0) }
+        let source = manifest?.sourceMiMoBF16ModelPath.map { URL(fileURLWithPath: $0) }
+            ?? manifest?.sourceMiMoModelPath.map {
+                URL(fileURLWithPath: $0).deletingLastPathComponent().appending(path: "MiMo-V2.5-ASR-MLX-BF16")
+            }
+        guard let directory = bundledOrWorkspaceOptionalASRModel(
+            in: workspace, environmentKey: "MSUB_MIMO_BF16_MODEL",
+            modelDirectoryName: "MiMo-V2.5-ASR-MLX-BF16", displayName: "MiMo V2.5 BF16",
+            manifestPath: source, allowAuthorizationPrompt: false) else { return nil }
+        return ASRModelVariant(repo: "carloshuang1224/MiMo-V2.5-ASR-MLX-BF16",
+            title: "MiMo V2.5 · BF16", localModel: directory.path,
+            localModelAvailable: true, language: nil)
     }
 
     /// Discover downloaded Japanese weights without starting Python or changing defaults.

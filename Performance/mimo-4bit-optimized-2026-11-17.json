@@ -1,0 +1,31 @@
+{
+  "model": "MiMo-V2.5-ASR-MLX-4bit",
+  "loadSeconds": 2.855613583000377,
+  "runs": [
+    {
+      "reference": true,
+      "seconds": 0.6042011250028736,
+      "characters": 20,
+      "textSHA256": "0a008631a3ffe7e6317de3c303a2f59ec0c5bc713e92bdf34ca45eba36890be9"
+    },
+    {
+      "reference": false,
+      "seconds": 0.516139708000992,
+      "characters": 20,
+      "textSHA256": "0a008631a3ffe7e6317de3c303a2f59ec0c5bc713e92bdf34ca45eba36890be9"
+    },
+    {
+      "reference": true,
+      "seconds": 0.5418821659986861,
+      "characters": 20,
+      "textSHA256": "0a008631a3ffe7e6317de3c303a2f59ec0c5bc713e92bdf34ca45eba36890be9"
+    },
+    {
+      "reference": false,
+      "seconds": 0.5206984999967972,
+      "characters": 20,
+      "textSHA256": "0a008631a3ffe7e6317de3c303a2f59ec0c5bc713e92bdf34ca45eba36890be9"
+    }
+  ],
+  "peakMLXBytes": 7777513960
+}

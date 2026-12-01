@@ -40,6 +40,8 @@ struct SubtitleCue: Identifiable, Codable, Equatable, Sendable {
     var speaker: String?
     var words: [SubtitleWord]?
     var bilingual: SubtitleBilingualText?
+    var source: String? = nil
+    var alternatives: [String]? = nil
 
     var bilingualText: SubtitleBilingualText? {
         guard let bilingual, bilingual.combined == text else { return nil }
@@ -2512,7 +2514,6 @@ struct SubtitleEditorPanel: View {
 
     /// Full-array snapshots get expensive with thousands of cues, so cap the
     /// undo stack; NSUndoManager drops the oldest entries beyond this depth.
-    private static let maxUndoLevels = 80
 
     private func registerUndo(_ actionNameKey: String, before snapshot: SubtitleUndoSnapshot? = nil) {
         guard let undoManager else { return }
@@ -2521,22 +2522,21 @@ struct SubtitleEditorPanel: View {
         if actionNameKey != "undo.editSubtitle" {
             textEditUndoBurst = nil
         }
-        undoManager.levelsOfUndo = Self.maxUndoLevels
         let snapshot = snapshot ?? makeUndoSnapshot()
-        undoManager.registerUndo(withTarget: undoController) { controller in
+        SubtitleEditHistory.register(manager: undoManager, target: undoController,
+            title: Copy.text(actionNameKey, language: language)) { controller in
             controller.restore(snapshot, actionName: actionNameKey)
         }
-        undoManager.setActionName(Copy.text(actionNameKey, language: language))
     }
 
     private func restoreUndoSnapshot(_ snapshot: SubtitleUndoSnapshot, actionName: String) {
         let redoSnapshot = makeUndoSnapshot()
         applyUndoSnapshot(snapshot)
         guard let undoManager else { return }
-        undoManager.registerUndo(withTarget: undoController) { controller in
+        SubtitleEditHistory.register(manager: undoManager, target: undoController,
+            title: Copy.text(actionName, language: language)) { controller in
             controller.restore(redoSnapshot, actionName: actionName)
         }
-        undoManager.setActionName(Copy.text(actionName, language: language))
     }
 
     private func applyUndoSnapshot(_ snapshot: SubtitleUndoSnapshot) {
@@ -3201,6 +3201,41 @@ struct SubtitleEditorPanel: View {
                 speakerControls(cueID: selectedCueID, cue: selectedCue)
 
                 bilingualCueEditor(cue: selectedCue)
+
+                if selectedCue.source == "lip_reading" || !(selectedCue.alternatives ?? []).isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Label(language == .zh ? "唇语识别候选" : "Lip-Reading Candidates", systemImage: "mouth")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.teal)
+                            Spacer()
+                        }
+                        if let alts = selectedCue.alternatives, !alts.isEmpty {
+                            ForEach(Array(alts.enumerated()), id: \.offset) { idx, candidate in
+                                let isCurrent = selectedCue.text.trimmingCharacters(in: .whitespacesAndNewlines) == candidate
+                                Button {
+                                    cueTextBinding(for: selectedCueID).wrappedValue = candidate
+                                } label: {
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Text("\(idx + 1).")
+                                            .font(.caption2.monospacedDigit().weight(.semibold))
+                                            .foregroundStyle(isCurrent ? .teal : .secondary)
+                                        Text(candidate)
+                                            .font(.caption)
+                                            .multilineTextAlignment(.leading)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(isCurrent ? Color.teal.opacity(0.14) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(8)
+                    .background(.quinary, in: RoundedRectangle(cornerRadius: 8))
+                }
 
                 if let onTranslateCue {
                     HStack(spacing: 6) {

@@ -1,3 +1,27 @@
+## 2026-12-01: Multi-engine ASR quality upgrades, model pruning and UI alignment
+
+Fixed Settings Model Manager falsely marking locally available models as uninstalled, and aligned sidebar/preferences model-path rows. Pruned Fun-ASR-Nano-2512, Mega-ASR-bf16 and pyannote-speaker-diarization-community-1 from local models, backend registry and UI while retaining MiMo-V2.5-ASR-MLX-BF16 and Qwen3-ASR-1.7B-8bit. Upgraded FireRedASR2 with 80 Hz high-pass + dynaudnorm preprocessing, repetition retry, adaptive decode params, 12 s default vadMaxSegment and zero-dependency hotword/homophone post-correction (`hotword_corrector.py`). Extended MiMo (`auto`/`yue` languages, deterministic prompt, `repetition_penalty`, hotword/repetition retry), SenseVoiceSmall (sidebar hotword input + repetition retry), native Swift Qwen3 (short-loop detection, 80 Hz high-pass/RMS normalization, explicit hotword rules) and Apple Speech (word-level `audioTimeRange` splitting, 19 languages, hotword rules). Synced `Backend/` snapshot and manifest (`85c9be25...`). Swift 6 syntax checks and Python core module checks pass; full Xcode/SwiftPM build and live GPU/UI QA remain manual in non-sandboxed environment.
+
+## 2026-11-17: M5 Pro 48 GB optimization pass
+
+Native Qwen >=48 GiB idle residency now90 s; pressure release/explicit override retained. Vendored MiMo skips masked audio embedding work during single-item text decoding and avoids repeated full-prompt concatenation; reference path via MSUB_MIMO_REFERENCE_DECODE=1. BF16 alternating 6 s fixture exact text parity passes, but warm speed is effectively unchanged (~4.89 s); do not claim throughput gains. 19 CPU regression tests and compiled Swift residency tier/pressure checks pass. See M5_PRO_OPTIMIZATION_2026-11-17.md.
+
+## 2026-11-17: MiMo repository selection bypass fixed
+
+Latest client job submitted a BF16 repo ID, bypassing the previous absolute-path-only authorization guard and hitting generic online loading (proxy 503). prepareMiMoModelAccess now resolves known IDs using local/manifest candidates and returns the authorized path; caller updates settings before submission. Python routes all MiMo IDs through isolated local resolution. Tokenizer exists and structure checks pass (510 tensors, 2.575 GB). 19 targeted tests pass. Interactive sandbox grant still needs verification.
+
+## 2026-11-17: client MiMo sandbox/discovery follow-up
+
+Actual client failure was PermissionError on sibling MiMo-Audio-Tokenizer/config.json. Added common-parent folder authorization before MiMo backend processing and child restart after grant; persistent FolderAuthorizationStore bookmark is reused. Loader checks tokenizer read permission before GPU allocation. BF16 external discovery now bridges native catalog, packaged manifest, environment and model manager. 18 targeted Python checks and CLI Xcode build pass. Previous terminal smoke was not sandbox validation; interactive authorization + inference still requires user verification.
+
+## 2026-11-17: MiMo BF16 downloaded and verified
+
+MiMo variant picker now includes carloshuang1224/MiMo-V2.5-ASR-MLX-BF16. User completed all seven shards. Isolated vendored Python MiMo loader reuses sibling audio tokenizer and strictly loads BF16 ASR weights; installed mlx_audio and defaults are unchanged. Actual 6 s speech test passes twice: load 7.24 s, decode 7.90/5.50 s, peak MLX 22.52 GB. Existing 4bit probe was substantially faster and smaller; no broad quality advantage established. See MIMO_BF16_REVIEW_2026-11-17.md and Performance reports. This is Python/MLX, not native Swift MiMo. No commit/push.
+
+## 2026-11-17: editing history first integration / new hardware
+
+User now uses M5 Pro48GB. Shared SubtitleEditHistory registration is wired to list/editor/translation/timing with80-level limit and disabled-registration guard. Existing snapshot ownership/typing burst logic still needs consolidation; do not call this the completed document architecture. Standalone checks pass; full Xcode build blocked by missing Metal Toolchain on new environment. Existing local project.pbxproj changes preserved. See EDIT_HISTORY_AND_MODELS_2026-11-17.md for candidate Qwen BF16 and MiMo8bit/BF16 evaluation; no downloads or defaults changed. Not committed this turn.
+
 ## 2026-10-31: release pairing
 
 Backend/ now tracks the external Python workspace as an explicit source snapshot with SHA-256 manifest. After backend edits run Scripts/backend-snapshot.py --sync --workspace /Users/august/Project/Huz, review and commit together. Release preflight/package rejects drift, Debug still uses live workspace. CI backend-contract runs CPU tests without model downloads. See RELEASE_PAIRING_2026-10-31.md and README reconstruction instructions. No model/media/runtime files included.

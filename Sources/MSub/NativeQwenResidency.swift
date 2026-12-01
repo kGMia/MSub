@@ -34,7 +34,8 @@ struct NativeQwenResidency {
 
     static func idleSeconds(environment: [String: String], physicalMemory: UInt64) -> TimeInterval {
         // Smaller unified-memory Macs release immediately unless explicitly opted in.
-        let defaultSeconds: Double = physicalMemory >= 16 * 1024 * 1024 * 1024 ? 45 : 0
+        let defaultSeconds: Double = physicalMemory >= 48 * 1024 * 1024 * 1024 ? 90
+            : (physicalMemory >= 16 * 1024 * 1024 * 1024 ? 45 : 0)
         guard let raw = environment["MSUB_NATIVE_QWEN_IDLE_SECONDS"],
               let value = Double(raw), value.isFinite else { return defaultSeconds }
         return min(120, max(0, value))

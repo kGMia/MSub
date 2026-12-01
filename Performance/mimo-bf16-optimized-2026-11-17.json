@@ -1,0 +1,26 @@
+{
+  "runs": [
+    {
+      "reference": true,
+      "seconds": 6.192672083998332,
+      "sha256": "98649511760806818ef796a1f93674530b80389431031b171e528ab40bb6b39c"
+    },
+    {
+      "reference": false,
+      "seconds": 4.93501612500404,
+      "sha256": "98649511760806818ef796a1f93674530b80389431031b171e528ab40bb6b39c"
+    },
+    {
+      "reference": true,
+      "seconds": 4.885178958000324,
+      "sha256": "98649511760806818ef796a1f93674530b80389431031b171e528ab40bb6b39c"
+    },
+    {
+      "reference": false,
+      "seconds": 4.885358375002397,
+      "sha256": "98649511760806818ef796a1f93674530b80389431031b171e528ab40bb6b39c"
+    }
+  ],
+  "peakMLXBytes": 22517391730,
+  "exactTextParity": true
+}

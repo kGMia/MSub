@@ -248,7 +248,7 @@ struct MSubApp: App {
                 .environment(backend)
                 .environment(\.locale, language.locale)
                 .preferredColorScheme(appearance.colorScheme)
-                .frame(width: 480, height: 400)
+                .frame(width: 540, height: 430)
         }
         .windowResizability(.contentSize)
     }
@@ -412,6 +412,7 @@ struct ModelManagerView: View {
                     if let config = try? await api.fetchConfig(), !Task.isCancelled {
                         settings.refreshCatalog(config: config)
                         settings.registerLocalQwenVariant(backend.localJapaneseQwenVariant())
+                        settings.registerLocalMiMoVariant(backend.localMiMoBF16Variant())
                     }
                     return
                 }
@@ -995,6 +996,190 @@ enum MSubCommandLine {
 
 // MARK: - Preferences Window
 
+struct CacheManagerView: View {
+    @Environment(APIClient.self) private var api
+    @Environment(BackendService.self) private var backend
+    let language: AppLanguage
+
+    @State private var usage: CacheUsageSummary = .empty
+    @State private var isLoading = false
+    @State private var isClearing = false
+    @State private var statusMessage: String?
+    @State private var isConfirmingDownloadCacheClear = false
+
+    private var isZh: Bool { language == .zh || language == .zhHant }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(isZh ? "本地缓存占用" : "Local Cache Usage")
+                    .font(.headline)
+                Spacer()
+                Text(formattedSize(usage.totalBytes))
+                    .font(.callout.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Button {
+                    Task { await refreshUsage() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .disabled(isLoading || isClearing)
+                .help(isZh ? "重新扫描缓存大小" : "Refresh cache usage")
+            }
+
+            VStack(spacing: 6) {
+                cacheRow(
+                    title: isZh ? "视频封装缓存" : "Video Remux Cache",
+                    subtitle: isZh ? "MKV/AVI 快速封装 MP4（上限 5 GB）" : "Fast remuxed MP4 previews (5 GB limit)",
+                    bytes: usage.videoRemuxBytes
+                )
+                cacheRow(
+                    title: isZh ? "提取音频缓存" : "Extracted Audio Cache",
+                    subtitle: isZh ? "播放与波形解码音频（上限 1 GB）" : "Extracted playback audio (1 GB limit)",
+                    bytes: usage.audioExtractBytes
+                )
+                cacheRow(
+                    title: isZh ? "波形缓存" : "Waveform Cache",
+                    subtitle: isZh ? "时间轴波形磁盘缓存（上限 256 MB）" : "Timeline waveform disk cache (256 MB limit)",
+                    bytes: usage.waveformBytes
+                )
+                cacheRow(
+                    title: isZh ? "临时与任务文件" : "Temporary & Job Files",
+                    subtitle: isZh ? "转写任务、预览片段与临时上传" : "Web jobs, clip ranges, and temp uploads",
+                    bytes: usage.tempAndJobsBytes
+                )
+                Divider()
+                cacheRow(
+                    title: isZh ? "模型下载缓存" : "Model Download Cache",
+                    subtitle: isZh ? "HuggingFace / ModelScope / uv（不含已安装模型）" : "HuggingFace / ModelScope / uv (excludes installed models)",
+                    bytes: usage.modelDownloadCacheBytes
+                )
+            }
+            .padding(10)
+            .background(.quinary, in: RoundedRectangle(cornerRadius: 8))
+
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 8) {
+                Button {
+                    Task { await clearMediaAndTemp() }
+                } label: {
+                    Label(isZh ? "清理媒体与临时缓存" : "Clear Media & Temp", systemImage: "trash")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isClearing || usage.mediaAndTempBytes == 0)
+
+                Button {
+                    Task { await unloadModelsFromRAM() }
+                } label: {
+                    Label(isZh ? "释放内存模型" : "Unload RAM Models", systemImage: "memorychip")
+                }
+                .disabled(isClearing)
+
+                Spacer(minLength: 0)
+
+                Button(role: .destructive) {
+                    isConfirmingDownloadCacheClear = true
+                } label: {
+                    Text(isZh ? "清理下载缓存" : "Clear Download Cache")
+                }
+                .disabled(isClearing || usage.modelDownloadCacheBytes == 0)
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .task { await refreshUsage() }
+        .confirmationDialog(
+            isZh ? "清理模型下载缓存？" : "Clear Model Download Cache?",
+            isPresented: $isConfirmingDownloadCacheClear
+        ) {
+            Button(isZh ? "清理" : "Clear", role: .destructive) {
+                Task { await clearDownloadCaches() }
+            }
+            Button(isZh ? "取消" : "Cancel", role: .cancel) {}
+        } message: {
+            Text(isZh
+                 ? "将删除 HuggingFace、ModelScope 与 uv 下载缓存（\(formattedSize(usage.modelDownloadCacheBytes))），不会删除已安装的本地模型。"
+                 : "Removes HuggingFace, ModelScope, and uv download caches (\(formattedSize(usage.modelDownloadCacheBytes))). Installed local models are preserved.")
+        }
+    }
+
+    private func cacheRow(title: String, subtitle: String, bytes: Int64) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.callout.weight(.medium))
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text(formattedSize(bytes))
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(bytes > 0 ? .primary : .secondary)
+        }
+    }
+
+    private func formattedSize(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private func refreshUsage() async {
+        isLoading = true
+        defer { isLoading = false }
+        usage = await Task.detached(priority: .utility) {
+            MediaCachePruner.measureUsage()
+        }.value
+    }
+
+    private func clearMediaAndTemp() async {
+        isClearing = true
+        defer { isClearing = false }
+        let before = usage.mediaAndTempBytes
+        if backend.isRunning {
+            try? await api.clearBackendCache()
+        }
+        await NativeQwenService.shared.release()
+        await MediaCachePruner.clearMediaAndTempCaches()
+        await refreshUsage()
+        let freed = max(0, before - usage.mediaAndTempBytes)
+        statusMessage = isZh
+            ? "已清理媒体与临时缓存（释放 \(formattedSize(freed))）"
+            : "Cleared media & temp cache (freed \(formattedSize(freed)))"
+    }
+
+    private func unloadModelsFromRAM() async {
+        isClearing = true
+        defer { isClearing = false }
+        await NativeQwenService.shared.release()
+        if backend.isRunning {
+            try? await api.unloadIdleModels()
+        }
+        statusMessage = isZh ? "已释放内存中的模型缓存" : "Unloaded in-memory model caches"
+    }
+
+    private func clearDownloadCaches() async {
+        isClearing = true
+        defer { isClearing = false }
+        let before = usage.modelDownloadCacheBytes
+        await Task.detached(priority: .utility) {
+            MediaCachePruner.clearModelDownloadCaches()
+        }.value
+        await refreshUsage()
+        let freed = max(0, before - usage.modelDownloadCacheBytes)
+        statusMessage = isZh
+            ? "已清理模型下载缓存（释放 \(formattedSize(freed))）"
+            : "Cleared model download cache (freed \(formattedSize(freed)))"
+    }
+}
+
 struct PreferencesView: View {
     @Environment(TranscriptionSettings.self) private var settings
     @AppStorage("huz.uiLanguage") private var languageRaw = AppLanguage.systemDefault.rawValue
@@ -1002,7 +1187,7 @@ struct PreferencesView: View {
     @State private var pendingRelaunchLanguage: AppLanguage?
     @State private var editingPresetID: UUID?
     @State private var editingPresetName = ""
-    private let visibleASREngines: [ASREngine] = [.fireredasr2, .sensevoice, .funasr, .qwen3, .mimo, .mega, .apple]
+    private let visibleASREngines: [ASREngine] = [.fireredasr2, .sensevoice, .qwen3, .mimo, .apple]
     private let visibleVADEngines: [VADEngine] = [.pyannoteMLX, .firered, .energy]
 
     private var language: AppLanguage {
@@ -1021,6 +1206,8 @@ struct PreferencesView: View {
                 .tabItem { Label(t("prefs.modelManager"), systemImage: "arrow.down.circle") }
             presetsTab
                 .tabItem { Label(t("prefs.presets"), systemImage: "slider.horizontal.3") }
+            CacheManagerView(language: language)
+                .tabItem { Label(language == .zh || language == .zhHant ? "缓存" : "Cache", systemImage: "internaldrive") }
             appearanceTab
                 .tabItem { Label(t("prefs.appearance"), systemImage: "paintbrush") }
         }
@@ -1108,7 +1295,7 @@ struct PreferencesView: View {
             } else {
                 Text(t("prefs.modelPath"))
                     .font(.callout.weight(.medium))
-                HStack {
+                HStack(alignment: .center, spacing: 8) {
                     TextField("", text: $settings.model)
                         .textFieldStyle(.roundedBorder)
                         .labelsHidden()
@@ -1178,10 +1365,11 @@ struct PreferencesView: View {
             } else {
                 List {
                     ForEach(settings.customPresets) { preset in
-                        HStack(spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
                             if editingPresetID == preset.id {
                                 TextField("", text: $editingPresetName)
                                     .textFieldStyle(.roundedBorder)
+                                    .labelsHidden()
                                 Button(t("button.save")) {
                                     settings.renameCustomPreset(id: preset.id, to: editingPresetName)
                                     editingPresetID = nil
