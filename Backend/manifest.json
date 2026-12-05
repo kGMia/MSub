@@ -1,5 +1,5 @@
 {
-  "backendRevision": "85c9be25d65564db5c3e12cf57d73fd29cf0050d3876f69123449bd44f09abda",
+  "backendRevision": "fee62eae9d77f976dd1f3adc1260402e80afc37b445d2426508b7b7d268cc8e1",
   "files": {
     ".python-version": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
     "README.md": "e545daa209c416eefe06a5d7be1dd62ee0d68ce72ad745c8fdeab573692f8e00",
@@ -44,7 +44,7 @@
     "src/huz_subtitle/vendor/mimo_v2_asr/audio_encoder.py": "2c8cdd1867aa4bd408cc685948e630e4a7e2e2a9d475a136d601bb7fa5a9b64f",
     "src/huz_subtitle/vendor/mimo_v2_asr/config.py": "7d2515d65aec1e09d575d952b74020c6356d3b5bebc4656c7a698d76e8b56993",
     "src/huz_subtitle/vendor/mimo_v2_asr/mel.py": "9347bcf345c73241250ccca81c28b32a1bb1707e9da10cfdab73d9fba6504a07",
-    "src/huz_subtitle/vendor/mimo_v2_asr/model.py": "d0ec2d613be818b90b2737d342cf3379fd9a85256ebda660e5876f20f7ff4d72",
+    "src/huz_subtitle/vendor/mimo_v2_asr/model.py": "95d7a54735f20429640c2bb713ffa34e0391a9b014b439ed2c9743c5eb72fe19",
     "src/huz_subtitle/vendor/mimo_v2_asr/prompt.py": "e77395ee158a59983f7ac5c3a8b76fe7643e1b793306501091cba16b9f2198bc",
     "src/huz_subtitle/vendor/mimo_v2_asr/quantization.py": "8f681a30aaaae67af28578f4615c549c87ab7109e16b72c40988e2d4ff38da76",
     "src/huz_subtitle/web.py": "6773af54e271ff265fb9d9424198c9a17cfcd99ad8b55a17d9ac5c8359a867b4",

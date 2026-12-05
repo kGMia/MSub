@@ -190,7 +190,7 @@ class MiMoSampler:
                     selected * self.repetition_penalty,
                     selected / self.repetition_penalty,
                 )
-                scores = scores.at[:, idx].set(penalized)
+                scores[:, idx] = penalized
 
         scores = self.process(scores)
 
