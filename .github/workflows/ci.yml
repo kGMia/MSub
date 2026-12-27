@@ -39,6 +39,12 @@ jobs:
         run: python Scripts/backend-snapshot.py
       - name: Verify Xcode project and test target sync
         run: python Scripts/test-xcode-project-sync.py
+      - name: Verify packaging, Metal patch, and release validation scripts
+        run: |
+          python Scripts/test-mlx-metal-patch.py
+          python Scripts/test-package-fingerprint.py
+          python Scripts/test-package-runtime-filter.py
+          python Scripts/test-release-scripts.py
       - name: Install CPU test dependencies
         run: python -m pip install pytest numpy fastapi httpx python-multipart
       - name: Check syntax and backend contracts without model downloads

@@ -1,5 +1,5 @@
 {
-  "backendRevision": "c468597090576d7b72e9b8866da14bfde71b9404b08462abc39e88f79f083387",
+  "backendRevision": "e15fee1e2cbbaac355e4a26a62803d69308a4d3098bd623cc9fe3722b604bf90",
   "files": {
     ".python-version": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
     "README.md": "07202ca5ab5069b9156704587febfc57ea9dd670fbd88673bc3dfefbfa3aed36",
@@ -49,7 +49,7 @@
     "src/huz_subtitle/vendor/mimo_v2_asr/model.py": "dbd09a7065413426c1d24f7f330b7bfbc9bbc0642d357422fa029b6b828f70a2",
     "src/huz_subtitle/vendor/mimo_v2_asr/prompt.py": "e77395ee158a59983f7ac5c3a8b76fe7643e1b793306501091cba16b9f2198bc",
     "src/huz_subtitle/vendor/mimo_v2_asr/quantization.py": "8f681a30aaaae67af28578f4615c549c87ab7109e16b72c40988e2d4ff38da76",
-    "src/huz_subtitle/web.py": "0573c78b91a10ebdcd61ae7298754f6f25defeae4efe87f05cc4cdb1c3db0cf1",
+    "src/huz_subtitle/web.py": "3bcf4642edb770e3d76c7ebde90d6287632e1cf67897339ebda095084168540c",
     "tests/conftest.py": "cf4b66b324aede6ea6c083bf22b58f989dc4d25c07bab3265f461792d2d2636b",
     "tests/test_args_and_engines.py": "45d3442b1a7404bb4b560614049ce8ba0c236c904710abcabbff0e167910b7dc",
     "tests/test_cue_logic.py": "7baeb7c15e77ae8380b7c7778628b96fcd7affc7834cfb4cd163a45655fdcae9",
@@ -68,7 +68,7 @@
     "tests/test_timestamps_and_text.py": "41aaa58a6d97aef0652563a84d5742f6b9a47c703ea1b30971e72f345e9a98fa",
     "tests/test_vad_boundaries.py": "7711f379633c44610cb5f96e725d279e6a98996ca0782d342e20365fd8bff176",
     "tests/test_vad_performance.py": "a8948baa0dec77ecb126c1139581799068afadc445fe1d3e3c2baa2e13baead3",
-    "tests/test_web_api.py": "8070223368610791c56d92bbe6b060ea8ee17d42ec84c77c9441fdd659b6b9e5",
+    "tests/test_web_api.py": "856b381d231bf956f755667c3cf8495f30537d9bf6538d6388aeeca3c3569c43",
     "uv.lock": "8083ff9e42bf4251764725688cb86527ff77e9a7e2ea1762fc091032cf40a414"
   },
   "schema": 1

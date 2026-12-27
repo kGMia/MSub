@@ -281,10 +281,18 @@ struct ModelManagerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let errorMessage {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
+                HStack(spacing: 8) {
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                    Spacer(minLength: 4)
+                    Button(t("models.refresh")) {
+                        self.errorMessage = nil
+                        refreshTrigger += 1
+                    }
+                    .controlSize(.small)
+                }
             }
             if let modelList {
                 ScrollView {
@@ -294,11 +302,28 @@ struct ModelManagerView: View {
                         }
                     }
                 }
-                Text(modelList.modelsDir)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                HStack(spacing: 6) {
+                    Text(modelList.modelsDir)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    Button {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: modelList.modelsDir))
+                    } label: {
+                        Image(systemName: "folder")
+                    }
+                    .buttonStyle(.borderless)
+                    .help(modelList.modelsDir)
+                    Button {
+                        refreshTrigger += 1
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderless)
+                    .help(t("models.refresh"))
+                }
             } else if errorMessage == nil {
                 MSubSpinner()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -313,7 +338,10 @@ struct ModelManagerView: View {
         ) { model in
             Button(t("models.delete"), role: .destructive) {
                 pendingDeletion = nil
-                performAction(model.name) { try await api.deleteModel(named: $0) }
+                performAction(model.name) {
+                    try await api.deleteModel(named: $0)
+                    await NativeQwenService.shared.release()
+                }
             }
             Button(t("models.deleteCancel"), role: .cancel) {
                 pendingDeletion = nil

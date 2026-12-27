@@ -361,3 +361,19 @@ def test_empty_saved_preview_is_reused_but_corrupt_plan_is_rejected(loopback_cli
     assert response.status_code == 200
     assert captured[-1].prepared_audio_path is None
     assert captured[-1].prepared_segments is None
+
+
+def test_delete_model_surfaces_oserror(loopback_client, tmp_path: Path, monkeypatch):
+    models_dir = tmp_path / "models"
+    target = models_dir / "Qwen3-ASR-1.7B-8bit"
+    target.mkdir(parents=True)
+    (target / "config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(web, "MODELS_DIR", models_dir)
+
+    def fail_rmtree(_path):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(web.shutil, "rmtree", fail_rmtree)
+    response = loopback_client.post("/api/models/delete", data={"name": "Qwen3-ASR-1.7B-8bit"})
+    assert response.status_code == 500
+    assert "Failed to delete model" in response.json()["detail"]

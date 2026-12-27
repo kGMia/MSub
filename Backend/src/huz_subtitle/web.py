@@ -2379,7 +2379,10 @@ def delete_model(name: str = Form(...)) -> dict:
         model_downloads.pop(name, None)
     if not target.exists():
         return {"ok": True}
-    shutil.rmtree(target, ignore_errors=True)
+    try:
+        shutil.rmtree(target)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to delete model: {exc}") from exc
     clear_stt_model_cache()
     return {"ok": True}
 
