@@ -26,6 +26,7 @@ elif [ "$BACKEND_BUNDLE_PROFILE" = "full" ] || [ "$BACKEND_BUNDLE_PROFILE" = "co
 else
     REQUIRE_FIRERED_VAD_DEPS=0
 fi
+REQUIRE_NATIVE_MLX_METALLIB="${MSUB_REQUIRE_NATIVE_MLX_METALLIB:-1}"
 VALIDATE_BACKEND_START="${MSUB_VALIDATE_BACKEND_START:-0}"
 VALIDATE_PORT="${MSUB_VALIDATE_PORT:-8799}"
 
@@ -63,6 +64,11 @@ require_file "$BACKEND/uv.lock" "backend lockfile"
 require_file "$BACKEND/backend-manifest.json" "backend manifest"
 require_file "$BACKEND/src/huz_subtitle/web.py" "backend web module"
 require_file "$BACKEND/src/huz_subtitle/cli.py" "backend cli module"
+
+if [ "$REQUIRE_NATIVE_MLX_METALLIB" = "1" ]; then
+    METALLIB_PATH="$(find "$APP_PATH/Contents" -type f -name 'mlx.metallib' -size +0c 2>/dev/null | head -n 1 || true)"
+    [ -n "$METALLIB_PATH" ] || fail "compiled native MLX shader library (mlx.metallib) not found in $APP_PATH/Contents"
+fi
 
 APP_ARCHS="$(lipo -archs "$EXECUTABLE" 2>/dev/null || true)"
 FFMPEG_ARCHS="$(lipo -archs "$RESOURCES/ffmpeg" 2>/dev/null || true)"
@@ -124,6 +130,18 @@ import os
 import shutil
 import sys
 
+import json
+from pathlib import Path
+
+manifest_path = Path(os.environ["MSUB_BACKEND_ROOT"]) / "backend-manifest.json"
+try:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or not manifest.get("name") or not manifest.get("backendBundleProfile"):
+        raise ValueError("missing required manifest fields")
+except Exception as exc:
+    print(f"Bundled backend manifest validation failed: {exc}", file=sys.stderr)
+    sys.exit(1)
+
 groups = {
     "core": [
         "fastapi",
@@ -133,6 +151,7 @@ groups = {
         "mlx_audio",
         "huz_subtitle.web",
         "huz_subtitle.cli",
+        "huz_subtitle.quality_eval",
         "safetensors",
         "soundfile",
     ],

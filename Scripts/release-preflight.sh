@@ -6,6 +6,7 @@ APP_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$APP_ROOT/../.." && pwd)"
 
 python3 "$SCRIPT_DIR/backend-snapshot.py" --workspace "$REPO_ROOT"
+python3 "$SCRIPT_DIR/test-xcode-project-sync.py"
 
 INCLUDE_MODEL="${MSUB_INCLUDE_MODEL:-0}"
 INCLUDE_SENSEVOICE_MODEL="${MSUB_INCLUDE_SENSEVOICE_MODEL:-0}"
@@ -66,8 +67,49 @@ require_model_dir() {
     directory="$1"
     label="$2"
     require_file "$directory/config.json" "$label config.json"
-    if ! find "$directory" -maxdepth 1 \( -name '*.safetensors' -o -name '*.npz' \) | grep -q .; then
-        fail "$label weights not found in $directory"
+    if ! python3 - "$directory" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+if not (directory / "config.json").is_file():
+    sys.exit(1)
+
+def has_weights(path: Path) -> bool:
+    try:
+        resolved = path.resolve()
+        return resolved.is_file() and resolved.stat().st_size > 0
+    except OSError:
+        return False
+
+index = directory / "model.safetensors.index.json"
+if index.is_file():
+    try:
+        payload = json.loads(index.read_text(encoding="utf-8"))
+        weight_map = payload.get("weight_map")
+    except Exception:
+        sys.exit(1)
+    if not isinstance(weight_map, dict) or not weight_map:
+        sys.exit(1)
+    shards = set(weight_map.values())
+    for name in shards:
+        if not isinstance(name, str) or not name or "/" in name or ".." in name:
+            sys.exit(1)
+        if not has_weights(directory / name):
+            sys.exit(1)
+    sys.exit(0)
+
+shard_re = re.compile(r"-\d+-of-\d+\.safetensors$", re.IGNORECASE)
+for child in directory.iterdir():
+    if child.suffix.lower() in {".safetensors", ".npz"} and not shard_re.search(child.name):
+        if has_weights(child):
+            sys.exit(0)
+sys.exit(1)
+PY
+    then
+        fail "$label weights incomplete or empty in $directory"
     fi
 }
 

@@ -22,6 +22,10 @@ final class BackendWorkspaceTests: XCTestCase {
         XCTAssertFalse(backend.isValidModelDirectory(directory))
         try Data([2]).write(to: second)
         XCTAssertTrue(backend.isValidModelDirectory(directory))
+        XCTAssertTrue(ModelDirectoryValidator.isValidWeightDirectory(directory))
+        let traversal = #"{"weight_map":{"a":"../model-00001-of-00002.safetensors"}}"#
+        try Data(traversal.utf8).write(to: index)
+        XCTAssertFalse(ModelDirectoryValidator.isValidWeightDirectory(directory))
         try Data("{}".utf8).write(to: index)
         XCTAssertFalse(backend.isValidModelDirectory(directory))
     }

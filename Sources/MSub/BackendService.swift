@@ -1128,10 +1128,18 @@ final class BackendService {
         let configs = [model.appending(path: "config.json"), tokenizer.appending(path: "config.json")]
         let readable = configs.allSatisfy { (try? Data(contentsOf: $0)) != nil }
         let store = FolderAuthorizationStore.shared
+        let chinese = currentAppLanguage() == .zh || currentAppLanguage() == .zhHant
+        func verifyMiMoWeightsComplete() throws {
+            guard isValidModelDirectory(model), isValidModelDirectory(tokenizer) else {
+                throw NSError(domain: "MSub.ModelAccess", code: 3, userInfo: [NSLocalizedDescriptionKey:
+                    chinese ? "MiMo 模型或 MiMo-Audio-Tokenizer 权重文件不完整（缺少分片或文件为空），请先完成模型下载。"
+                        : "MiMo model or MiMo-Audio-Tokenizer weights are incomplete (missing shards or empty files). Finish downloading both folders first."])
+            }
+        }
         if readable && (store.isFolderAuthorized(root) || model.path.hasPrefix(Bundle.main.bundleURL.path + "/")) {
+            try verifyMiMoWeightsComplete()
             return model.path
         }
-        let chinese = currentAppLanguage() == .zh || currentAppLanguage() == .zhHant
         let granted = store.promptForFolderAuthorization(initialURL: model,
             message: chinese
                 ? "MiMo 需要同时读取 ASR 模型与 MiMo-Audio-Tokenizer。请选择包含这两个文件夹的 models 目录。"
@@ -1143,6 +1151,7 @@ final class BackendService {
                 chinese ? "未获得 MiMo 模型与音频分词器的读取权限，请选择它们共同所在的 models 目录。"
                     : "MiMo model/tokenizer access was not granted. Select their shared models folder."])
         }
+        try verifyMiMoWeightsComplete()
         // An already running child does not acquire newly granted extensions.
         stop(waitForExit: true)
         return model.path
@@ -1978,33 +1987,7 @@ final class BackendService {
     }
 
     func isValidModelDirectory(_ url: URL) -> Bool {
-        let manager = FileManager.default
-        guard manager.fileExists(atPath: url.appending(path: "config.json").path) else { return false }
-
-        func hasWeights(_ file: URL) -> Bool {
-            let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
-        }
-
-        // Keep native discovery consistent with the backend while a multi-file
-        // model is downloading. Check each referenced shard only once.
-        let index = url.appending(path: "model.safetensors.index.json")
-        if manager.fileExists(atPath: index.path) {
-            struct Index: Decodable { let weight_map: [String: String] }
-            guard let data = try? Data(contentsOf: index),
-                  let weights = try? JSONDecoder().decode(Index.self, from: data),
-                  !weights.weight_map.isEmpty else { return false }
-            return Set(weights.weight_map.values).allSatisfy { name in
-                !name.isEmpty && !name.contains("/") && hasWeights(url.appending(path: name))
-            }
-        }
-        guard let files = try? manager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) else { return false }
-        return files.contains { file in
-            let ext = file.pathExtension.lowercased()
-            return (ext == "safetensors" || ext == "npz")
-                && !file.lastPathComponent.contains(/-\d+-of-\d+\.safetensors$/)
-                && hasWeights(file)
-        }
+        ModelDirectoryValidator.isValidWeightDirectory(url)
     }
 
     private func isValidDiarizationModelDirectory(_ url: URL) -> Bool {

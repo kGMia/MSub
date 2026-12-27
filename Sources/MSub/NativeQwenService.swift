@@ -83,12 +83,13 @@ actor NativeQwenService {
     }
 
     enum Failure: LocalizedError {
-        case busy, invalidAudio, invalidSegment, missingResult, runtimeUnavailable
+        case busy, invalidAudio, invalidSegment, incompleteModel, missingResult, runtimeUnavailable
         var errorDescription: String? {
             switch self {
             case .busy: "Native Qwen is already processing audio."
             case .invalidAudio: "Native Qwen requires the preview's 16 kHz mono audio."
             case .invalidSegment: "Invalid or oversized native Qwen segment (maximum 30 seconds)."
+            case .incompleteModel: "Native Qwen model weights are incomplete (missing shards or empty files). Finish downloading the model directory first."
             case .missingResult: "Native Qwen did not return a completed transcript."
             case .runtimeUnavailable: "Native MLX requires a Metal device and compiled MLX shaders. Build the app with Xcode and the Metal Toolchain."
             }
@@ -172,6 +173,9 @@ actor NativeQwenService {
         if needsModel {
             await publishDiagnostics(&diagnostics, nextStage: .modelLoading, callback: onDiagnostics)
             try Task.checkCancellation()
+            guard ModelDirectoryValidator.isValidWeightDirectory(options.modelDirectory) else {
+                throw Failure.incompleteModel
+            }
             let configURL = options.modelDirectory.appending(path: "config.json")
             let config = try JSONSerialization.jsonObject(with: Data(contentsOf: configURL)) as? [String: Any]
             guard config?["model_type"] as? String == "qwen3_asr" else {
