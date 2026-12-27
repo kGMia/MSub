@@ -7,6 +7,7 @@
 - 后端在应用启动后清理过期任务，避免模块重复加载。降噪只在增强后应用一次语音滤镜。增量打包支持替换只读 FFmpeg 并清除已移除的唇读脚本。
 - 前端补齐 `pyannote_vad_threshold` 透传、侧边栏阈值控件、内置预设映射、四语文案与兼容性回归测试（默认值维持 `0.5`）。
 - Xcode 工程新增 `MSubTests` 单元测试目标（宿主 `MSub.app`，覆盖全部 34 个测试文件）并接入 `MSub.xcscheme`，新增 `Scripts/test-xcode-project-sync.py` 并在 CI 中自动校验源码与测试同步，绕开默认 SwiftPM 构建器的 Metal 占位程序问题。
+- 启动 P1 识别质量对照评测体系：新增零依赖 `huz_subtitle/quality_eval.py`（中/日/英混合分词、Hirschberg 线性空间精确对齐统计错误率/漏词/误替换/多识别、句内循环与相邻重复句检测、扫描线 VAD 覆盖率 F1/IoU 与起止边界 MAE/P95 误差、A/B 差值对照表）、`scripts/evaluate_asr_quality.py`（支持 `score` 离线打分、`init-manifest` 模板生成与 `matrix` 多场景×多引擎批量矩阵评测）及 `tests/test_quality_eval.py`，已同步至 `Backend/` 快照。
 
 ### 验证
 

@@ -1,5 +1,5 @@
 {
-  "backendRevision": "9faa10186fc364806516040326ff8e075068c20f9d8f3af64c0bce57455b5e57",
+  "backendRevision": "c468597090576d7b72e9b8866da14bfde71b9404b08462abc39e88f79f083387",
   "files": {
     ".python-version": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
     "README.md": "07202ca5ab5069b9156704587febfc57ea9dd670fbd88673bc3dfefbfa3aed36",
@@ -24,6 +24,7 @@
     "scripts/download_pyannote_segmentation_mlx.sh": "6c4548886d491f7a0b7cb05417c517e1f5e6fc86bff8d6bf6d36cac7f68446f7",
     "scripts/download_sensevoice_mlx.sh": "f0393834f3c38c5dd4eb0305dd2cdc435b11b159d0e8be151986a8e4cfd4fedb",
     "scripts/download_speaker_diarization_coreml.sh": "251bfb83afee394e127d631a5da1b136dd05561d8e83cf9700199b63e977403a",
+    "scripts/evaluate_asr_quality.py": "d4f34d0a5ff57ae9b0cda7d6b2ca8b7541a34e16eea701487d0fa643b8243e23",
     "scripts/lip_read_segment.py": "3e4199569717c50b09d28e881d1a0b1955d5cb3feddff14aadf3fc3a1a3ecc5a",
     "scripts/lipcn_sidecar.py": "c2159e5c079bc8f77a7001d758e285a0314646865622ac1d03d3645ad7778c8f",
     "src/huz_subtitle/__init__.py": "e2dfdcaf386b2ee9befa8ca8c14331b63053cd4b56a7ba114c5db67b012f246e",
@@ -34,6 +35,7 @@
     "src/huz_subtitle/mimo_loader.py": "6f71523d1909f1e1a3f0b98e21f506020045b18e87f110b071301398081b3507",
     "src/huz_subtitle/panns_mlx.py": "043675bfa12b63226e95376882b9c1f028b96a4297585346d0951af1097afd53",
     "src/huz_subtitle/pyannote_mlx.py": "a0e9d17857be4deb7532fbeeeba62e03d4b07eecc640c64ef9568b132434b7cb",
+    "src/huz_subtitle/quality_eval.py": "a15205cd92dadad5a600b4c7cd9e8583d9d94ce12813a4dadc9a88c03b1c5d18",
     "src/huz_subtitle/qwen_repetition.py": "f39c1b4ca0a56e3615437702519e45dbca73a9aa7a0fdda3bbeea8f631633e21",
     "src/huz_subtitle/vendor/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "src/huz_subtitle/vendor/mimo_v2_asr/LICENSE.txt": "11d27e0259dec3a323fa6c04c330621d0950ab96c6760d5aac3e2e97229e6f22",
@@ -61,6 +63,7 @@
     "tests/test_preview_progress.py": "af40c26956ab0c16c52c6614d6ea8c8698f6847b98f65d0822146cd6b212dbac",
     "tests/test_pyannote_mlx.py": "8811f8de694347026ce8ae6a8a81bd76a0819bb75efcdfbed167f1c4b6bfb1b9",
     "tests/test_pyannote_streaming.py": "7933fa88c6d4767523f34e9ba181f3945dca726b7c3db1d1cb3ae7c341f910cb",
+    "tests/test_quality_eval.py": "70c238f9f9522628a2268a0b7ad08fee7da66ab79c8a17d1b4bd795bc4f507b1",
     "tests/test_qwen_repetition.py": "d9298094d514b0c7c7e9b4e9c616ff60a32ddd0727f22375eecdf700e6b1e13f",
     "tests/test_timestamps_and_text.py": "41aaa58a6d97aef0652563a84d5742f6b9a47c703ea1b30971e72f345e9a98fa",
     "tests/test_vad_boundaries.py": "7711f379633c44610cb5f96e725d279e6a98996ca0782d342e20365fd8bff176",
