@@ -363,7 +363,7 @@ def test_empty_saved_preview_is_reused_but_corrupt_plan_is_rejected(loopback_cli
     assert captured[-1].prepared_segments is None
 
 
-def test_delete_model_surfaces_oserror(loopback_client, tmp_path: Path, monkeypatch):
+def test_delete_model_surfaces_oserror(loopback_client, tmp_path, monkeypatch):
     models_dir = tmp_path / "models"
     target = models_dir / "Qwen3-ASR-1.7B-8bit"
     target.mkdir(parents=True)
