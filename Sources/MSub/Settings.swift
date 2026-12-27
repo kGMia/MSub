@@ -103,6 +103,7 @@ final class TranscriptionSettings {
     var vadThreshold = -38.0
     var fireRedVADThreshold = 0.4
     var fireRedVADSmoothWindow = 5
+    var pyannoteVADThreshold = 0.5
     var vadMaxSegment = 12.0
     var vadSilence = 0.28
     var vadSearch = 0.75
@@ -243,6 +244,10 @@ final class TranscriptionSettings {
 
     var isFireRedVADActive: Bool {
         segmentMode == .vad && effectiveVADEngine == .firered
+    }
+
+    var isPyannoteVADActive: Bool {
+        segmentMode == .vad && effectiveVADEngine == .pyannoteMLX
     }
 
     var currentModelInfo: ASRModelInfo? {
@@ -513,6 +518,7 @@ final class TranscriptionSettings {
         vadThreshold = -38.0
         fireRedVADThreshold = 0.4
         fireRedVADSmoothWindow = 5
+        pyannoteVADThreshold = 0.5
         vadMaxSegment = 12.0
         vadSilence = 0.28
         vadSearch = 0.75
@@ -566,6 +572,7 @@ final class TranscriptionSettings {
         vadThreshold = snapshot.vadThreshold
         fireRedVADThreshold = snapshot.fireRedVADThreshold
         fireRedVADSmoothWindow = snapshot.fireRedVADSmoothWindow
+        pyannoteVADThreshold = snapshot.pyannoteVADThreshold ?? 0.5
         vadMaxSegment = snapshot.vadMaxSegment
         vadSilence = snapshot.vadSilence
         vadSearch = snapshot.vadSearch
@@ -734,6 +741,7 @@ final class TranscriptionSettings {
         vadThreshold = snapshot.vadThreshold
         fireRedVADThreshold = snapshot.fireRedVADThreshold
         fireRedVADSmoothWindow = snapshot.fireRedVADSmoothWindow
+        pyannoteVADThreshold = snapshot.pyannoteVADThreshold ?? 0.5
         vadMaxSegment = snapshot.vadMaxSegment
         vadSilence = snapshot.vadSilence
         vadSearch = snapshot.vadSearch
@@ -791,6 +799,7 @@ final class TranscriptionSettings {
             ("vad_threshold_db", "\(vadThreshold)"),
             ("firered_vad_threshold", "\(fireRedVADThreshold)"),
             ("firered_vad_smooth_window", "\(fireRedVADSmoothWindow)"),
+            ("pyannote_vad_threshold", "\(pyannoteVADThreshold)"),
             ("vad_max_segment_seconds", "\(vadMaxSegment)"),
             ("vad_min_silence_seconds", "\(vadSilence)"),
             ("vad_split_search_seconds", "\(vadSearch)"),
@@ -867,6 +876,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
     var vadThreshold: Double
     var fireRedVADThreshold: Double
     var fireRedVADSmoothWindow: Int
+    var pyannoteVADThreshold: Double?
     var vadMaxSegment: Double
     var vadSilence: Double
     var vadSearch: Double
@@ -905,6 +915,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
         vadThreshold = settings.vadThreshold
         fireRedVADThreshold = settings.fireRedVADThreshold
         fireRedVADSmoothWindow = settings.fireRedVADSmoothWindow
+        pyannoteVADThreshold = settings.pyannoteVADThreshold
         vadMaxSegment = settings.vadMaxSegment
         vadSilence = settings.vadSilence
         vadSearch = settings.vadSearch
@@ -949,6 +960,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
         vadThreshold = -38.0
         fireRedVADThreshold = 0.4
         fireRedVADSmoothWindow = 5
+        pyannoteVADThreshold = 0.5
         vadMaxSegment = 12.0
         vadSilence = 0.28
         vadSearch = 0.75
@@ -982,6 +994,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
             vadThreshold = -39.0
             fireRedVADThreshold = 0.38
             fireRedVADSmoothWindow = 3
+            pyannoteVADThreshold = 0.45
             vadMaxSegment = 4.2
             vadSilence = 0.2
             vadSearch = 0.8
@@ -995,6 +1008,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
             vadThreshold = -44.0
             fireRedVADThreshold = 0.3
             fireRedVADSmoothWindow = 7
+            pyannoteVADThreshold = 0.32
             vadMaxSegment = 8.0
             vadSilence = 0.34
             vadSearch = 1.0
@@ -1008,6 +1022,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
             vadThreshold = -32.0
             fireRedVADThreshold = 0.58
             fireRedVADSmoothWindow = 7
+            pyannoteVADThreshold = 0.65
             vadMaxSegment = 4.5
             vadSilence = 0.24
             vadSearch = 0.7
@@ -1021,6 +1036,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
             vadThreshold = -37.0
             fireRedVADThreshold = 0.46
             fireRedVADSmoothWindow = 3
+            pyannoteVADThreshold = 0.55
             vadMaxSegment = 3.5
             vadSilence = 0.16
             vadSearch = 0.6
@@ -1034,6 +1050,7 @@ struct RecognitionPresetSnapshot: Codable, Equatable {
             vadThreshold = -41.0
             fireRedVADThreshold = 0.34
             fireRedVADSmoothWindow = 7
+            pyannoteVADThreshold = 0.36
             vadMaxSegment = 12.0
             vadSilence = 0.32
             vadSearch = 1.1
@@ -1104,6 +1121,7 @@ private struct PersistedTranscriptionSettings: Codable {
     var vadThreshold: Double
     var fireRedVADThreshold: Double
     var fireRedVADSmoothWindow: Int
+    var pyannoteVADThreshold: Double?
     var vadMaxSegment: Double
     var vadSilence: Double
     var vadSearch: Double
@@ -1156,6 +1174,7 @@ private struct PersistedTranscriptionSettings: Codable {
         vadThreshold = settings.vadThreshold
         fireRedVADThreshold = settings.fireRedVADThreshold
         fireRedVADSmoothWindow = settings.fireRedVADSmoothWindow
+        pyannoteVADThreshold = settings.pyannoteVADThreshold
         vadMaxSegment = settings.vadMaxSegment
         vadSilence = settings.vadSilence
         vadSearch = settings.vadSearch

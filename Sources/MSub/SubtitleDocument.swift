@@ -4359,10 +4359,12 @@ struct SubtitleEditorPanel: View {
             if settings.effectiveASREngine.isLocal {
                 let cues = try await AppleSpeechService.transcribe(
                     url: cueClip.url,
-                    locale: appleSpeechLocale(for: settings.recognitionLanguage),
+                    locale: settings.recognitionLanguage.appleSpeechLocale,
                     timeOffset: 0,
                     fastResults: settings.appleSpeechFastResults,
-                    etiquetteFilter: settings.appleSpeechEtiquetteFilter
+                    etiquetteFilter: settings.appleSpeechEtiquetteFilter,
+                    maxCharsPerLine: settings.lineChars,
+                    hotwordContext: settings.asrContext
                 )
                 let text = SubtitleDocument.serialize(cues, format: slot.outputFormat)
                 applyRetranscribedCueOutput(text, cueID: cueID)
@@ -4527,18 +4529,6 @@ struct SubtitleEditorPanel: View {
         }
         try? FileManager.default.removeItem(at: dest)
         return nil
-    }
-
-    private func appleSpeechLocale(for language: RecognitionLanguage) -> Locale {
-        switch language {
-        case .auto, .nospeech: return Locale.current
-        case .zh: return Locale(identifier: "zh-CN")
-        case .en: return Locale(identifier: "en-US")
-        case .yue: return Locale(identifier: "zh-HK")
-        case .ja: return Locale(identifier: "ja-JP")
-        case .ko: return Locale(identifier: "ko-KR")
-        default: return Locale.current
-        }
     }
 
     private func clipViaAVFoundation(

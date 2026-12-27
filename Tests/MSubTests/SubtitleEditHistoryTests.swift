@@ -3,6 +3,7 @@ import XCTest
 
 @MainActor
 final class SubtitleEditHistoryTests: XCTestCase {
+    @MainActor
     private final class Document {
         let manager = UndoManager()
         var text = "before"

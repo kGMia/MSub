@@ -1365,6 +1365,8 @@ struct ContentView: View {
                 if settings.isFireRedVADActive {
                     numericField(t("settings.fireRedVADThreshold"), value: $settings.fireRedVADThreshold, suffix: "", help: t("help.fireRedVADThreshold"))
                     stepperField(t("settings.fireRedVADSmoothWindow"), value: $settings.fireRedVADSmoothWindow, in: 1...31, help: t("help.fireRedVADSmoothWindow"))
+                } else if settings.isPyannoteVADActive {
+                    numericField(t("settings.pyannoteVADThreshold"), value: $settings.pyannoteVADThreshold, suffix: "", help: t("help.pyannoteVADThreshold"))
                 } else {
                     numericField(t("settings.threshold"), value: $settings.vadThreshold, suffix: "dB", help: t("help.threshold"))
                 }
@@ -1396,13 +1398,6 @@ struct ContentView: View {
                         parameterLabel(t("settings.useITN"), help: t("help.useITN"))
                     }
                     .toggleStyle(.switch)
-
-                    stackedField(t("settings.asrContext"), help: t("help.asrContext")) {
-                        TextField("", text: $settings.asrContext)
-                            .textFieldStyle(.roundedBorder)
-                            .labelsHidden()
-                            .controlSize(.small)
-                    }
                 } else if settings.usesQwenGenerationControls {
                     if settings.isQwen3Active {
                         Toggle(t("settings.nativeQwen"), isOn: $settings.nativeQwenEnabled)
@@ -1425,12 +1420,6 @@ struct ContentView: View {
                         .pickerStyle(.menu)
                     }
 
-                    stackedField(t("settings.asrContext"), help: t("help.asrContext")) {
-                        TextField("", text: $settings.asrContext)
-                            .textFieldStyle(.roundedBorder)
-                            .labelsHidden()
-                            .controlSize(.small)
-                    }
                     if settings.isFunASRActive {
                         Toggle(isOn: $settings.senseVoiceUseITN) {
                             parameterLabel(t("settings.useITN"), help: t("help.useITN"))
@@ -1438,9 +1427,12 @@ struct ContentView: View {
                         .toggleStyle(.switch)
                     }
                     stepperField(t("settings.mimoMaxTokens"), value: $settings.mimoMaxTokens, in: settings.generationMaxTokensRange, help: t("help.mimoMaxTokens"))
-                    numericField(t("settings.mimoTemperature"), value: $settings.mimoTemperature, suffix: "", help: t("help.mimoTemperature"))
-                    numericField(t("settings.mimoTopP"), value: $settings.mimoTopP, suffix: "", help: t("help.mimoTopP"))
-                    stepperField(t("settings.mimoTopK"), value: $settings.mimoTopK, in: 0...1000, help: t("help.mimoTopK"))
+                    // The MiMo backend always uses greedy decoding.
+                    if !settings.isMiMoActive {
+                        numericField(t("settings.mimoTemperature"), value: $settings.mimoTemperature, suffix: "", help: t("help.mimoTemperature"))
+                        numericField(t("settings.mimoTopP"), value: $settings.mimoTopP, suffix: "", help: t("help.mimoTopP"))
+                        stepperField(t("settings.mimoTopK"), value: $settings.mimoTopK, in: 0...1000, help: t("help.mimoTopK"))
+                    }
                 } else if settings.effectiveASREngine == .apple {
                     stackedField(t("settings.recognitionLanguage"), help: t("help.recognitionLanguage")) {
                         Picker("", selection: $settings.recognitionLanguage) {
@@ -1462,19 +1454,19 @@ struct ContentView: View {
                     }
                     .toggleStyle(.switch)
                 } else {
-                    stackedField(t("settings.asrContext"), help: t("help.asrContext")) {
-                        TextField("", text: $settings.asrContext)
-                            .textFieldStyle(.roundedBorder)
-                            .labelsHidden()
-                            .controlSize(.small)
-                    }
                     stepperField(t("settings.beam"), value: $settings.beamSize, in: 1...8, help: t("help.beam"))
                 }
 
+                stackedField(t("settings.asrContext"), help: t("help.asrContext")) {
+                    TextField("", text: $settings.asrContext)
+                        .textFieldStyle(.roundedBorder)
+                        .labelsHidden()
+                        .controlSize(.small)
+                }
                 if settings.usesBackendRecognition {
                     numericField(t("settings.confidence"), value: $settings.minConfidence, suffix: "", help: t("help.confidence"))
-                    stepperField(t("settings.lineChars"), value: $settings.lineChars, in: 0...80, help: t("help.lineChars"))
                 }
+                stepperField(t("settings.lineChars"), value: $settings.lineChars, in: 0...80, help: t("help.lineChars"))
                 if settings.usesSenseVoiceRichInfo {
                     Toggle(isOn: $settings.senseVoiceRichInfo) {
                         parameterLabel(t("settings.senseVoiceRichInfo"), help: t("help.senseVoiceRichInfo"))
@@ -5504,7 +5496,7 @@ struct ContentView: View {
         audioURL: URL,
         timeOffset: Double
     ) async throws {
-        let preferredLocale = appleSpeechLocale(for: settings.recognitionLanguage)
+        let preferredLocale = settings.recognitionLanguage.appleSpeechLocale
         update(at: fileIndex) {
             $0.statusKey = "status.transcribing"
             $0.statusDetail = ""
@@ -5542,32 +5534,6 @@ struct ContentView: View {
             $0.statusKey = "status.done"
             $0.statusDetail = "\(cues.count) cues"
             $0.processingState = .done
-        }
-    }
-
-    private func appleSpeechLocale(for language: RecognitionLanguage) -> Locale {
-        switch language {
-        case .auto, .nospeech: return Locale.current
-        case .zh: return Locale(identifier: "zh-CN")
-        case .en: return Locale(identifier: "en-US")
-        case .yue: return Locale(identifier: "zh-HK")
-        case .ja: return Locale(identifier: "ja-JP")
-        case .ko: return Locale(identifier: "ko-KR")
-        case .fr: return Locale(identifier: "fr-FR")
-        case .de: return Locale(identifier: "de-DE")
-        case .es: return Locale(identifier: "es-ES")
-        case .pt: return Locale(identifier: "pt-BR")
-        case .it: return Locale(identifier: "it-IT")
-        case .ru: return Locale(identifier: "ru-RU")
-        case .ar: return Locale(identifier: "ar-SA")
-        case .tr: return Locale(identifier: "tr-TR")
-        case .vi: return Locale(identifier: "vi-VN")
-        case .th: return Locale(identifier: "th-TH")
-        case .indonesian: return Locale(identifier: "id-ID")
-        case .nl: return Locale(identifier: "nl-NL")
-        case .pl: return Locale(identifier: "pl-PL")
-        case .sv: return Locale(identifier: "sv-SE")
-        default: return Locale.current
         }
     }
 

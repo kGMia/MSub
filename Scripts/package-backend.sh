@@ -190,8 +190,9 @@ fi
 if [ -n "$FFMPEG_SOURCE" ] && [ -x "$FFMPEG_SOURCE" ]; then
     mkdir -p "$RESOURCES_DIR"
     if [ ! -x "$RESOURCES_DIR/ffmpeg" ] || ! cmp -s "$FFMPEG_SOURCE" "$RESOURCES_DIR/ffmpeg"; then
-        cp -p "$FFMPEG_SOURCE" "$RESOURCES_DIR/ffmpeg"
-        chmod +x "$RESOURCES_DIR/ffmpeg"
+        # Homebrew binaries can be read-only. Signing changes the copy, so a
+        # subsequent build must also be able to replace the signed executable.
+        install -m 755 "$FFMPEG_SOURCE" "$RESOURCES_DIR/ffmpeg"
         codesign --force --sign - "$RESOURCES_DIR/ffmpeg" >/dev/null 2>&1 || true
     fi
 else
@@ -236,6 +237,8 @@ cp "$REPO_ROOT/.python-version" "$DEST/.python-version"
 if [ -f "$REPO_ROOT/scripts/lip_read_segment.py" ]; then
     mkdir -p "$DEST/scripts"
     cp "$REPO_ROOT/scripts/lip_read_segment.py" "$DEST/scripts/lip_read_segment.py"
+else
+    rm -f "$DEST/scripts/lip_read_segment.py"
 fi
 
 mkdir -p "$DEST/output"

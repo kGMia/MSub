@@ -18,7 +18,7 @@ MSub 是一款面向 Apple Silicon Mac 的本地字幕工具。它可以把视�
 ## 系统要求
 
 - Apple Silicon Mac。
-- 原生 app 目标为 macOS 26 或更新版本。
+- 原生 app 目标为 macOS 27 或更新版本。
 - 后端需要 Python 3.10-3.13。
 - 需要 `uv` 管理 Python 依赖。
 - 需要 `ffmpeg` 抽取音频。
@@ -73,17 +73,21 @@ UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --format ass
 # 词级字幕时间（Qwen3 强制对齐器，MLX；支持中/英/日/韩）
 UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --align-words
 
-# 中英文标点恢复（FireRedPunc，CPU；需要 uv sync --extra punc，Python 3.11+）
+# 中英文标点恢复（FireRedPunc，需要另行安装兼容版本的 fireredasr2s）
 UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --punctuate
 
 # 嘈杂素材降噪（DeepFilterNet，MLX）
 UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --denoise
 
-# Qwen3 系引擎（Mega-ASR）的热词/上下文提示
-UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --asr-engine mega --context "专有名词, 术语"
+# 热词与替换规则
+UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --asr-engine qwen3 --context "专有名词, 错词=>正确词"
 ```
 
-以上功能也可以通过 `MSUB_ALIGN_WORDS=1`、`MSUB_PUNCTUATE=1`、`MSUB_DENOISE=1` 等环境变量启用，原生 app 的后端同样生效；app 的识别设置和"设置 → 模型管理"页中有对应开关与模型下载入口。
+Qwen3 使用规则右侧的正确词作为提示，识别后再执行显式替换。FireRedASR2、SenseVoice 和 MiMo 还会进行中文同音词纠正。原生 app 的 Apple 语音识别只应用显式替换规则。
+
+后端抽取音频时默认使用 80 Hz 高通滤波和动态音量归一化。设置 `MSUB_AUDIO_PREPROCESS=0` 可关闭这两项处理。在默认时间轴同步设置下，已符合 16 kHz、单声道、PCM16 格式的 WAV 可直接复用。
+
+对齐、标点和降噪也可以通过 `MSUB_ALIGN_WORDS=1`、`MSUB_PUNCTUATE=1`、`MSUB_DENOISE=1` 等环境变量启用，原生 app 的后端同样生效；app 的识别设置和"设置 → 模型管理"页中有对应开关与模型下载入口。
 
 控制原生 app：
 
@@ -101,7 +105,7 @@ MSub 可使用：
 
 - FireRedASR2-AED MLX，默认 ASR 模型。
 - SenseVoiceSmall MLX，适合多语言和富信息识别。
-- MiMo-V2.5-ASR MLX 4-bit，适合中英文语音。
+- MiMo-V2.5-ASR MLX 4-bit 或 BF16。请将 `MiMo-Audio-Tokenizer` 放在 ASR 模型目录旁。MiMo 使用贪心解码。
 - FireRedVAD，用于语音活动检测。
 - pyannote.audio，可选发言人区分。
 - ERes2NetV2 和 emotion2vec，可选发言人/情绪功能。

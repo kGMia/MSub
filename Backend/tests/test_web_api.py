@@ -13,18 +13,39 @@ import huz_subtitle.web as web  # noqa: E402
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(web, "MODELS_DIR", tmp_path / "models")
+def client(isolated_models):
     return TestClient(web.app)
 
 
 @pytest.fixture
-def loopback_client(tmp_path, monkeypatch):
-    monkeypatch.setattr(web, "MODELS_DIR", tmp_path / "models")
+def loopback_client(isolated_models):
     try:
         return TestClient(web.app, client=("127.0.0.1", 50000))
     except TypeError:
         pytest.skip("starlette TestClient does not support client address override")
+
+
+def test_cleanup_runs_at_startup_before_requests(tmp_path, monkeypatch):
+    import threading
+
+    monkeypatch.setattr(web, "JOB_DIR", tmp_path)
+    monkeypatch.setattr(web, "PARENT_PID", 0)
+    monkeypatch.setenv("MSUB_PRELOAD_MODEL", "0")
+    started = threading.Event()
+    finished = threading.Event()
+
+    def reaper(stopped):
+        started.set()
+        if stopped.wait(5):
+            finished.set()
+
+    monkeypatch.setattr(web, "model_reaper_loop", reaper)
+    cleaned = []
+    monkeypatch.setattr(web, "cleanup_jobs", lambda: cleaned.append(True))
+    with TestClient(web.app):
+        assert cleaned == [True]
+        assert started.wait(2)
+    assert finished.wait(2)
 
 
 def test_list_models_reports_registry(client) -> None:

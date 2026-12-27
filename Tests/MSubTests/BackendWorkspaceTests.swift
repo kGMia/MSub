@@ -4,6 +4,28 @@ import XCTest
 
 @MainActor
 final class BackendWorkspaceTests: XCTestCase {
+    func testModelDiscoveryRejectsIncompleteDownloads() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let backend = BackendService()
+        try Data("{}".utf8).write(to: directory.appending(path: "config.json"))
+        let first = directory.appending(path: "model-00001-of-00002.safetensors")
+        let second = directory.appending(path: "model-00002-of-00002.safetensors")
+        try Data([1]).write(to: first)
+        XCTAssertFalse(backend.isValidModelDirectory(directory))
+        let index = directory.appending(path: "model.safetensors.index.json")
+        let contents = #"{"weight_map":{"a":"model-00001-of-00002.safetensors","b":"model-00002-of-00002.safetensors"}}"#
+        try Data(contents.utf8).write(to: index)
+        XCTAssertFalse(backend.isValidModelDirectory(directory))
+        try Data().write(to: second)
+        XCTAssertFalse(backend.isValidModelDirectory(directory))
+        try Data([2]).write(to: second)
+        XCTAssertTrue(backend.isValidModelDirectory(directory))
+        try Data("{}".utf8).write(to: index)
+        XCTAssertFalse(backend.isValidModelDirectory(directory))
+    }
+
     func testPackagedBackendWinsOverEnclosingCheckout() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

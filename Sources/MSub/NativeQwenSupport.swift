@@ -199,7 +199,8 @@ enum NativeQwenRepetition {
 enum NativeAudioPreprocessor {
     static func preprocess(_ samples: [Float], sampleRate: Float = 16000) -> [Float] {
         guard !samples.isEmpty else { return samples }
-        if ProcessInfo.processInfo.environment["MSUB_AUDIO_PREPROCESS"] == "0" {
+        if let value = ProcessInfo.processInfo.environment["MSUB_AUDIO_PREPROCESS"],
+           ["0", "false", "no", "off"].contains(value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
             return samples
         }
         let dt: Float = 1.0 / max(sampleRate, 1.0)

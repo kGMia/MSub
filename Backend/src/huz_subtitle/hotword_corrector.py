@@ -7,6 +7,7 @@ that do not accept prompt/hotword conditioning during decoding.
 from __future__ import annotations
 
 import ctypes
+from collections.abc import Iterator
 from functools import lru_cache
 import re
 import sys
@@ -94,13 +95,8 @@ def _fuzzy_pinyin(syllable: str) -> str:
     return s
 
 
-def _parse_hotwords(context: str) -> tuple[list[tuple[str, str]], list[str], list[str]]:
-    explicit_rules: list[tuple[str, str]] = []
-    cjk_terms: list[str] = []
-    ascii_terms: list[str] = []
-    seen_cjk: set[str] = set()
-    seen_ascii: set[str] = set()
-
+def _context_items(context: str) -> Iterator[tuple[str | None, str]]:
+    """Yield optional source spelling and target term in the user's order."""
     for raw_item in _SPLIT_RE.split(context):
         token = raw_item.strip()
         if not token:
@@ -109,7 +105,26 @@ def _parse_hotwords(context: str) -> tuple[list[tuple[str, str]], list[str], lis
         if match:
             src, dst = match.group(1).strip(), match.group(2).strip()
             if src and dst and src != dst:
-                explicit_rules.append((src, dst))
+                yield src, dst
+                continue
+        yield None, token
+
+
+def prompt_context(context: str) -> str:
+    """Keep misspellings and rule syntax out of the Qwen prompt."""
+    return ", ".join(term for _, term in _context_items(context))
+
+
+def _parse_hotwords(context: str) -> tuple[list[tuple[str, str]], list[str], list[str]]:
+    explicit_rules: list[tuple[str, str]] = []
+    cjk_terms: list[str] = []
+    ascii_terms: list[str] = []
+    seen_cjk: set[str] = set()
+    seen_ascii: set[str] = set()
+
+    for src, token in _context_items(context):
+        if src is not None:
+            explicit_rules.append((src, token))
             continue
         if _CJK_ONLY_RE.match(token):
             if 2 <= len(token) <= 16 and token not in seen_cjk:
@@ -196,7 +211,7 @@ def _replace_ascii_terms(text: str, ascii_terms: list[str]) -> str:
     return result
 
 
-def apply_hotword_correction(text: str, context: str | None) -> str:
+def apply_hotword_correction(text: str, context: str | None, *, explicit_only: bool = False) -> str:
     """Apply explicit rules, Mandarin homophone correction, and ASCII term casing."""
     if not text or not context or not context.strip():
         return text
@@ -205,6 +220,8 @@ def apply_hotword_correction(text: str, context: str | None) -> str:
     for src, dst in explicit_rules:
         if src in updated:
             updated = updated.replace(src, dst)
+    if explicit_only:
+        return updated
     if cjk_terms:
         updated = _replace_cjk_homophones(updated, cjk_terms)
     if ascii_terms:

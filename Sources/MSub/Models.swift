@@ -55,6 +55,32 @@ enum RecognitionLanguage: String, CaseIterable, Codable, Identifiable {
     case nospeech
 
     var id: String { rawValue }
+
+    var appleSpeechLocale: Locale {
+        switch self {
+        case .auto, .nospeech: return Locale.current
+        case .zh: return Locale(identifier: "zh-CN")
+        case .en: return Locale(identifier: "en-US")
+        case .yue: return Locale(identifier: "zh-HK")
+        case .ja: return Locale(identifier: "ja-JP")
+        case .ko: return Locale(identifier: "ko-KR")
+        case .fr: return Locale(identifier: "fr-FR")
+        case .de: return Locale(identifier: "de-DE")
+        case .es: return Locale(identifier: "es-ES")
+        case .pt: return Locale(identifier: "pt-BR")
+        case .it: return Locale(identifier: "it-IT")
+        case .ru: return Locale(identifier: "ru-RU")
+        case .ar: return Locale(identifier: "ar-SA")
+        case .tr: return Locale(identifier: "tr-TR")
+        case .vi: return Locale(identifier: "vi-VN")
+        case .th: return Locale(identifier: "th-TH")
+        case .indonesian: return Locale(identifier: "id-ID")
+        case .nl: return Locale(identifier: "nl-NL")
+        case .pl: return Locale(identifier: "pl-PL")
+        case .sv: return Locale(identifier: "sv-SE")
+        default: return Locale.current
+        }
+    }
 }
 
 enum VADEngine: String, CaseIterable, Codable, Identifiable {

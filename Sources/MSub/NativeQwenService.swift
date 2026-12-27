@@ -71,6 +71,7 @@ actor NativeQwenService {
         let modelDirectory: URL
         let language: String?
         let context: String
+        var promptContext: String { NativeHotwordCorrector.promptContext(from: context) }
         let maxTokens: Int
         let lineCharacters: Int
         var batchEncodingEnabled: Bool = false
@@ -240,9 +241,8 @@ actor NativeQwenService {
                 // Capture only Sendable values. MLX model/arrays remain inside this
                 // actor, including while the uncancelled task drains a segment.
                 diagnostics.transition(to: .decoding)
-                let processedSamples = NativeAudioPreprocessor.preprocess(samples)
                 let decode = Task { [self] in
-                    try await decodeSegment(samples: processedSamples, options: options)
+                    try await decodeSegment(samples: samples, options: options)
                 }
                 let finalText = try await decode.value
                 try Task.checkCancellation()
@@ -278,7 +278,7 @@ actor NativeQwenService {
         return cues
     }
 
-    private func decodeSegment(samples: [Float], options: Options) async throws -> String {
+    private func decodeSegment(samples rawSamples: [Float], options: Options) async throws -> String {
         guard let model else { throw Failure.missingResult }
         if !encodedSegments.isEmpty {
             let prepared = encodedSegments.removeFirst()
@@ -287,6 +287,7 @@ actor NativeQwenService {
             defer { Memory.clearCache() }
             return try decodeWithRepetitionRecovery(prepared, model: model, options: options)
         }
+        let samples = NativeAudioPreprocessor.preprocess(rawSamples)
         // Avoid per-token stream events/tokenizer work when the UI consumes
         // completed cues. Preserve upstream as a compatibility/reference path.
         if options.optimizedDecodingEnabled,
@@ -316,7 +317,7 @@ actor NativeQwenService {
         var finalText: String?
         for try await event in model.generateStream(
             audio: input, maxTokens: max(1, min(options.maxTokens, 8192)),
-            temperature: 0, context: NativeHotwordCorrector.promptContext(from: options.context), language: options.language,
+            temperature: 0, context: options.promptContext, language: options.language,
             chunkDuration: 30, minChunkDuration: 0,
             repetitionPenalty: options.repetitionPenalty,
             repetitionContextSize: options.repetitionContextSize
@@ -394,7 +395,7 @@ actor NativeQwenService {
               let embedding = model.namedModules().first(where: { $0.0 == "model.embed_tokens" })?.1 as? Embedding else {
             throw Failure.missingResult
         }
-        let ids = model.buildPrompt(numAudioTokens: prepared.tokenCount, context: options.context, language: options.language)
+        let ids = model.buildPrompt(numAudioTokens: prepared.tokenCount, context: options.promptContext, language: options.language)
         let embeddings = embedding(ids)
         let merged = model.mergeAudioFeatures(inputsEmbeds: embeddings,
             audioFeatures: prepared.features.asType(embeddings.dtype), inputIds: ids)

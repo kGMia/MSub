@@ -18,7 +18,7 @@ MSub is a local subtitle app for Apple Silicon Macs. It turns video or audio fil
 ## Requirements
 
 - Apple Silicon Mac.
-- macOS 26 or newer for the native app target.
+- macOS 27 or newer for the native app target.
 - Python 3.10-3.13 for the backend.
 - `uv` for Python dependency management.
 - `ffmpeg` for audio extraction.
@@ -67,11 +67,13 @@ UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --format ass
 
 With `--align-words`, JSON output also carries word-level timestamps per segment.
 
-Bias recognition toward names and domain terms (Qwen3-based engines such as Mega-ASR):
+Use comma-separated terms and spelling rules. Qwen3 uses the target terms as hints and applies explicit replacements to the result. FireRedASR2, SenseVoice and MiMo also correct Mandarin homophones after recognition. Apple Speech in the app applies explicit rules only.
 
 ```bash
-UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --asr-engine mega --context "MLX, Apple Silicon"
+UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --asr-engine qwen3 --context "Apple Silicon, mlx=>MLX"
 ```
+
+Audio extraction uses an 80 Hz high-pass filter and dynamic normalization by default. Set `MSUB_AUDIO_PREPROCESS=0` to disable these filters and allow existing mono 16 kHz PCM16 WAV files to be reused with the default timeline sync settings.
 
 Optional quality refinements (all off by default):
 
@@ -79,7 +81,7 @@ Optional quality refinements (all off by default):
 # Word-level subtitle timing via forced alignment (Qwen3-ForcedAligner, MLX; zh/en/ja/ko)
 UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --align-words
 
-# Punctuation restoration for zh/en (FireRedPunc, CPU; needs: uv sync --extra punc, Python 3.11+)
+# Punctuation restoration for zh/en (FireRedPunc, requires a compatible installation of fireredasr2s)
 UV_CACHE_DIR=.uv-cache uv run msub-srt input.mp4 --punctuate
 
 # Denoise noisy recordings before recognition (DeepFilterNet, MLX)
@@ -106,7 +108,7 @@ MSub can use:
 
 - FireRedASR2-AED MLX, the default ASR model.
 - SenseVoiceSmall MLX, useful for multilingual speech and rich info.
-- MiMo-V2.5-ASR MLX 4-bit, useful for Chinese/English speech.
+- MiMo-V2.5-ASR MLX 4-bit or BF16. Install `MiMo-Audio-Tokenizer` beside the ASR model directory. MiMo uses greedy decoding.
 - FireRedVAD, used for speech activity detection.
 - pyannote.audio, optional speaker diarization.
 - ERes2NetV2 and emotion2vec, optional speaker/emotion features.

@@ -85,6 +85,34 @@ def test_prefetch_and_inline_paths_agree(wav_16k_mono, stub_args, segments, monk
     ]
 
 
+@pytest.mark.parametrize("engine", ["fireredasr2", "sensevoice", "mimo", "qwen3"])
+def test_hotword_rules_preserve_cue_times_and_match_preview(engine, wav_16k_mono, stub_args, segments, monkeypatch):
+    monkeypatch.setenv("MSUB_MEGA_STREAMING_TEXT", "0")
+    stub_args.asr_engine = engine
+    stub_args.asr_context = "人名，错词 => 正词；旧称->新称\nmlx=MLX"
+    cli.normalize_asr_options(stub_args)
+
+    class Model:
+        def generate(self, path, **kwargs):
+            if engine == "qwen3":
+                assert kwargs["system_prompt"] == "人名, 正词, 新称, MLX"
+            else:
+                assert "system_prompt" not in kwargs
+            return SimpleNamespace(text="错词、旧称、mlx")
+
+    events = []
+    cues = transcribe_chunks(Model(), wav_16k_mono, 2, stub_args, events.append, segments=segments)
+    assert [cue.text for cue in cues] == ["正词、新称、MLX"] * len(segments)
+    assert [e["text"] for e in events if e["event"] == "chunk_done"] == [cue.text for cue in cues]
+    assert [(c.start, c.end) for c in cues] == [(s.start, s.end) for s in segments]
+
+
+def test_qwen_plain_hints_do_not_trigger_fuzzy_replacements(stub_args):
+    stub_args.asr_context = "OpenAI"
+    assert cli.correct_transcript("open ai", stub_args, "qwen3") == "open ai"
+    assert cli.correct_transcript("open ai", stub_args, "fireredasr2") == "OpenAI"
+
+
 def test_empty_text_segments_are_skipped(wav_16k_mono, stub_args, segments) -> None:
     class EmptyModel:
         def generate(self, audio_path: str, **kwargs) -> SimpleNamespace:

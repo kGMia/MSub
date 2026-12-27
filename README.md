@@ -93,7 +93,7 @@ MSub can use:
 
 - FireRedASR2-AED MLX, the default ASR model.
 - SenseVoiceSmall MLX, useful for multilingual speech and rich info.
-- MiMo-V2.5-ASR MLX 4-bit, useful for Chinese/English speech.
+- MiMo-V2.5-ASR MLX 4-bit or BF16. Install `MiMo-Audio-Tokenizer` beside the ASR model directory. MiMo uses greedy decoding.
 - FireRedVAD, used for speech activity detection.
 - pyannote.audio, optional speaker diarization.
 - ERes2NetV2 and emotion2vec, optional speaker/emotion features.

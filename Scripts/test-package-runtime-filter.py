@@ -84,6 +84,12 @@ class RuntimeFilterTests(unittest.TestCase):
         source = repo / "src"
         source.mkdir()
         (source / "backend.py").write_text("print('first')")
+        ffmpeg = repo / "ffmpeg"
+        ffmpeg.write_text("#!/bin/sh\nexit 0\n")
+        ffmpeg.chmod(0o555)
+        lip_script = repo / "scripts/lip_read_segment.py"
+        lip_script.parent.mkdir()
+        lip_script.write_text("print('lip')")
         venv = repo / ".venv"
         (venv / "bin").mkdir(parents=True)
         (venv / "bin/python").symlink_to(sys.executable)
@@ -94,6 +100,7 @@ class RuntimeFilterTests(unittest.TestCase):
             path.write_text(name)
         env = {key: value for key, value in os.environ.items() if not key.startswith(("MSUB_", "HUZ_"))}
         env.update(SRCROOT=str(scripts.parent), TARGET_BUILD_DIR=str(self.root / "build"),
+                   MSUB_FFMPEG_SOURCE=str(ffmpeg), CONFIGURATION="Debug",
                    UNLOCALIZED_RESOURCES_FOLDER_PATH="MSub.app/Contents/Resources",
                    MSUB_INCLUDE_PYTHON_RUNTIME="0", MSUB_INCLUDE_FIRERED_VAD_MODEL="0",
                    MSUB_INCLUDE_PYANNOTE_SEGMENTATION_MLX_MODEL="0")
@@ -107,7 +114,16 @@ class RuntimeFilterTests(unittest.TestCase):
         self.assertFalse((dest / ".venv" / self.site / "torch").exists())
         self.assertFalse((dest / ".venv" / self.site / "pkg/tests").exists())
         self.assertTrue((dest / ".venv" / self.site / "pkg/__init__.pyi").exists())
+        self.assertEqual((dest / "scripts" / lip_script.name).read_bytes(), lip_script.read_bytes())
+        # A prior build left a signed, read-only copy with different contents.
+        bundled_ffmpeg = dest.parent / "ffmpeg"
+        bundled_ffmpeg.write_text("old executable")
+        bundled_ffmpeg.chmod(0o555)
         self.assertIn("cache=hit", package())
+        self.assertEqual(bundled_ffmpeg.read_bytes(), ffmpeg.read_bytes())
+        lip_script.unlink()
+        self.assertIn("Backend runtime unchanged", package())
+        self.assertFalse((dest / "scripts" / lip_script.name).exists())
         (source / "backend.py").write_text("print('updated')")
         self.assertIn("Backend runtime unchanged", package())
         self.assertEqual((dest / "src/backend.py").read_text(), "print('updated')")

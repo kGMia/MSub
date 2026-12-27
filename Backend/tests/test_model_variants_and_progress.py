@@ -3,6 +3,8 @@ import pytest
 
 import huz_subtitle.web as web
 
+pytestmark = pytest.mark.usefixtures("isolated_models")
+
 
 def test_japanese_variant_download_registry_and_local_resolution(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "MODELS_DIR", tmp_path)
@@ -19,6 +21,8 @@ def test_japanese_variant_download_registry_and_local_resolution(tmp_path, monke
     (folder / "config.json").write_text('{"model_type":"qwen3_asr"}')
     assert not variant()[1]["localModelAvailable"]
     (folder / "model.safetensors").touch()
+    assert not variant()[1]["localModelAvailable"]
+    (folder / "model.safetensors").write_bytes(b"weights")
     general, ja = variant()
     assert ja["localModelAvailable"]
     assert ja["localModel"] == str(folder)
@@ -57,7 +61,7 @@ def test_japanese_variant_uses_external_download_for_bundled_backend(tmp_path, m
     external = tmp_path / "downloaded-ja"
     external.mkdir()
     (external / "config.json").write_text('{"model_type":"qwen3_asr"}')
-    (external / "model.safetensors").touch()
+    (external / "model.safetensors").write_bytes(b"weights")
     monkeypatch.setattr(web, "MODELS_DIR", bundled)
     monkeypatch.setenv("MSUB_QWEN3_JA_MODEL", str(external))
     qwen = next(m for m in web.model_catalog() if m["engine"] == "qwen3")
@@ -80,6 +84,10 @@ def test_mimo_bf16_requires_all_shards(tmp_path, monkeypatch):
     folder = tmp_path / 'MiMo-V2.5-ASR-MLX-BF16'
     folder.mkdir()
     (folder/'config.json').write_text('{}')
+    (folder/'model-00001-of-00002.safetensors').write_bytes(b'partial')
+    assert not web.is_valid_mlx_stt_model(folder)
+    (folder/'model.safetensors.index.json').write_text('{"weight_map":[]}')
+    assert not web.is_valid_mlx_stt_model(folder)
     (folder/'model.safetensors.index.json').write_text(json.dumps({'weight_map':{'a':'model-1.safetensors','b':'model-2.safetensors'}}))
     (folder/'model-1.safetensors').write_bytes(b'placeholder')
     assert not web.is_valid_mlx_stt_model(folder)
@@ -90,6 +98,28 @@ def test_mimo_bf16_requires_all_shards(tmp_path, monkeypatch):
     assert variant['localModelAvailable']
     assert any(m['repo']==variant['repo'] for m in web.MODEL_REGISTRY)
     assert mimo['defaultModel'] != str(folder)
+
+
+def test_catalog_matches_manager_across_model_locations(tmp_path, monkeypatch):
+    name = "Qwen3-ASR-1.7B-8bit"
+    monkeypatch.setenv("MSUB_WORKSPACE", str(tmp_path / "external"))
+    monkeypatch.setenv("MSUB_QWEN3_MODEL", str(tmp_path / "configured"))
+    # Add sources in increasing priority. No live downloads or environment paths.
+    for folder in (
+        tmp_path / "hub" / f"models--mlx-community--{name}" / "snapshots" / "revision",
+        tmp_path / "external" / "models" / name,
+        tmp_path / "configured",
+        web.MODELS_DIR / name,
+    ):
+        folder.mkdir(parents=True)
+        (folder / "config.json").write_text("{}")
+        (folder / "model.safetensors").write_bytes(b"weights")
+        entry = next(m for m in web.list_models()["models"] if m["name"] == name)
+        model = next(m for m in web.model_catalog() if m["engine"] == "qwen3")
+        assert entry["installed"] and model["localModelAvailable"]
+        assert model["localModel"] == model["defaultModel"] == str(folder)
+        assert web.default_model_for_engine("qwen3") == str(folder)
+        assert entry["externalPath"] == (None if folder.parent == web.MODELS_DIR else str(folder))
 
 
 def test_mimo_external_variant_for_bundled_app(tmp_path, monkeypatch):
@@ -108,6 +138,18 @@ def test_mimo_external_variant_for_bundled_app(tmp_path, monkeypatch):
     assert entry['externalPath'] == str(external)
     web.delete_model(external.name)
     assert (external / 'model.safetensors').exists()
+
+
+def test_unpaired_mimo_cache_keeps_local_download_available(tmp_path):
+    name = "MiMo-V2.5-ASR-MLX-4bit"
+    folder = tmp_path / "hub" / f"models--mlx-community--{name}" / "snapshots" / "revision"
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text("{}")
+    (folder / "model.safetensors").write_bytes(b"weights")
+    entry = next(m for m in web.list_models()["models"] if m["name"] == name)
+    model = next(m for m in web.model_catalog() if m["engine"] == "mimo")
+    assert entry["downloadable"] and not entry["installed"]
+    assert not model["localModelAvailable"]
 
 
 def test_mimo_tokenizer_permission_checked_before_gpu_load(tmp_path, monkeypatch):

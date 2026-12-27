@@ -90,7 +90,7 @@ MSub 可使用：
 
 - FireRedASR2-AED MLX，預設 ASR 模型。
 - SenseVoiceSmall MLX，適合多語言和豐富資訊辨識。
-- MiMo-V2.5-ASR MLX 4-bit，適合中英文語音。
+- MiMo-V2.5-ASR MLX 4-bit 或 BF16。請將 `MiMo-Audio-Tokenizer` 放在 ASR 模型目錄旁。MiMo 使用貪心解碼。
 - FireRedVAD，用於語音活動偵測。
 - pyannote.audio，可選說話者分離。
 - ERes2NetV2 和 emotion2vec，可選說話者/情緒功能。

@@ -190,20 +190,22 @@ class MiMoSampler:
                     selected * self.repetition_penalty,
                     selected / self.repetition_penalty,
                 )
-                scores[:, idx] = penalized
+                scores = mx.put_along_axis(scores, idx[None, :], penalized, axis=-1)
 
-        scores = self.process(scores)
-
-        # Remove forbidden tokens
-        for t in (removed_tokens or []):
-            if t < scores.shape[-1]:
-                scores[:, t] = float("-inf")
+        # Exclude forbidden tokens before ranking so they cannot occupy the
+        # entire top-k/top-p budget. Keep the caller's logits unchanged.
+        blocked = [t for t in (removed_tokens or []) if 0 <= t < scores.shape[-1]]
+        if blocked:
+            scores = mx.put_along_axis(
+                scores, mx.array([blocked], dtype=mx.int32),
+                mx.array(float("-inf"), dtype=scores.dtype), axis=-1,
+            )
 
         if self.do_sample:
-            probs = mx.softmax(scores, axis=-1)
-            # Sample via categorical distribution
-            return mx.random.categorical(probs, axis=-1)
+            # categorical takes logits, not normalized probabilities.
+            return mx.random.categorical(self.process(scores), axis=-1)
 
+        # Greedy ASR needs only the largest allowed logit, never a vocabulary sort.
         return mx.argmax(scores, axis=-1)
 
 

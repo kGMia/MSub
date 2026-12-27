@@ -124,7 +124,27 @@ LOG_PROGRESS_EVENTS = env_bool("MSUB_LOG_PROGRESS_EVENTS", False)
 PARENT_PID = env_int("MSUB_PARENT_PID", 0)
 
 
-app = FastAPI(title="MSub")
+@contextlib.asynccontextmanager
+async def backend_lifespan(_app: FastAPI):
+    # Startup runs after the module is fully defined, before accepting jobs.
+    try:
+        await asyncio.to_thread(cleanup_jobs)
+    except OSError as exc:
+        print(f"Could not clean up stale jobs at startup: {exc}", file=sys.stderr, flush=True)
+    stopped = threading.Event()
+    reaper = threading.Thread(target=model_reaper_loop, args=(stopped,), name="model-reaper", daemon=True)
+    reaper.start()
+    if PARENT_PID > 0:
+        threading.Thread(target=parent_watchdog_loop, args=(stopped,), name="parent-watchdog", daemon=True).start()
+    if env_bool("MSUB_PRELOAD_MODEL", False):
+        threading.Thread(target=preload_default_model, name="model-preload", daemon=True).start()
+    try:
+        yield
+    finally:
+        stopped.set()
+
+
+app = FastAPI(title="MSub", lifespan=backend_lifespan)
 
 jobs: dict[str, dict[str, Any]] = {}
 jobs_lock = threading.Lock()
@@ -240,11 +260,11 @@ def unload_idle_model_if_needed() -> None:
         unload_model_cache("idle")
 
 
-def model_reaper_loop() -> None:
+def model_reaper_loop(stopped: threading.Event) -> None:
     wait_seconds = 30.0
     if MODEL_IDLE_SECONDS > 0:
         wait_seconds = max(2.0, min(30.0, MODEL_IDLE_SECONDS / 3.0))
-    while not shutdown_event.wait(wait_seconds):
+    while not stopped.wait(wait_seconds) and not shutdown_event.is_set():
         unload_idle_model_if_needed()
 
 
@@ -307,18 +327,15 @@ def handle_shutdown_signal(signum: int, _frame: Any) -> None:
     raise SystemExit(0)
 
 
-def parent_watchdog_loop() -> None:
+def parent_watchdog_loop(stopped: threading.Event) -> None:
     if PARENT_PID <= 0:
         return
-    while not shutdown_event.wait(2):
+    while not stopped.wait(2) and not shutdown_event.is_set():
         if not parent_is_alive(PARENT_PID):
             request_backend_shutdown("parent process exited", exit_process=True)
             return
 
 
-signal.signal(signal.SIGTERM, handle_shutdown_signal)
-signal.signal(signal.SIGINT, handle_shutdown_signal)
-atexit.register(lambda: request_backend_shutdown("atexit"))
 def preload_default_model() -> None:
     """Warm the default ASR model so the first job skips the cold load.
 
@@ -333,14 +350,6 @@ def preload_default_model() -> None:
         print(f"MSub backend preloaded ASR model: {model_id}", flush=True)
     except Exception as exc:  # noqa: BLE001 - preload is best-effort.
         print(f"MSub backend model preload failed: {exc}", flush=True)
-
-
-threading.Thread(target=model_reaper_loop, name="model-reaper", daemon=True).start()
-threading.Thread(target=lambda: cleanup_jobs(), name="startup-job-cleanup", daemon=True).start()
-if PARENT_PID > 0:
-    threading.Thread(target=parent_watchdog_loop, name="parent-watchdog", daemon=True).start()
-if env_bool("MSUB_PRELOAD_MODEL", False):
-    threading.Thread(target=preload_default_model, name="model-preload", daemon=True).start()
 
 
 def clean_model_request(model: str | None, asr_engine: str | None) -> tuple[str, str]:
@@ -604,24 +613,8 @@ def default_audio_event_model() -> str:
     return DEFAULT_AUDIO_EVENT_MODEL_ID
 
 
-def local_firered_model_path() -> Path:
-    return BASE_DIR / "models" / "FireRedASR2-AED-mlx"
-
-
-def local_sensevoice_model_path() -> Path:
-    return BASE_DIR / "models" / "SenseVoiceSmall"
-
-
-def local_mimo_model_path() -> Path:
-    return BASE_DIR / "models" / "MiMo-V2.5-ASR-MLX-4bit"
-
-
 def local_mega_model_path() -> Path:
     return BASE_DIR / "models" / "Mega-ASR-bf16"
-
-
-def local_qwen3_model_path() -> Path:
-    return BASE_DIR / "models" / "Qwen3-ASR-1.7B-8bit"
 
 
 def local_funasr_model_path() -> Path:
@@ -636,68 +629,66 @@ def is_valid_mlx_stt_model(path: Path) -> bool:
     if not path.is_dir() or not (path / "config.json").is_file():
         return False
     index = path / "model.safetensors.index.json"
-    if index.exists():
-        try:
-            shards = set(json.loads(index.read_text())["weight_map"].values())
-            return bool(shards) and all(Path(name).name == name and
-                (path / name).is_file() and (path / name).stat().st_size > 0 for name in shards)
-        except (OSError, ValueError, KeyError, TypeError):
-            return False
-    return any(path.glob("*.safetensors")) or any(path.glob("*.npz"))
+    try:
+        if index.exists():
+            weights = json.loads(index.read_text())["weight_map"]
+            if not isinstance(weights, dict) or not weights:
+                return False
+            return all(
+                isinstance(name, str) and Path(name).name == name
+                and (path / name).is_file() and (path / name).stat().st_size > 0
+                for name in set(weights.values())
+            )
+        # A download can leave a single shard behind before the index arrives.
+        return any(
+            file.is_file() and file.stat().st_size > 0
+            for file in path.iterdir()
+            if file.suffix in {".safetensors", ".npz"}
+            and not re.search(r"-\d+-of-\d+\.safetensors$", file.name)
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+_ASR_DEFAULTS = {
+    "fireredasr2": ("FireRedASR2-AED-mlx", DEFAULT_MODEL),
+    "sensevoice": ("SenseVoiceSmall", DEFAULT_SENSEVOICE_MODEL),
+    "mimo": ("MiMo-V2.5-ASR-MLX-4bit", DEFAULT_MIMO_MODEL),
+    "qwen3": ("Qwen3-ASR-1.7B-8bit", DEFAULT_QWEN3_MODEL),
+}
+
+
+def _asr_location(name: str) -> tuple[str, bool]:
+    """Use the same managed, external and cached weights as the model manager."""
+    item = next(item for item in MODEL_REGISTRY if item["dir"] == name)
+    path, installed, _ = _resolve_installed_model_path(item)
+    return str(path), installed
+
+
+def _asr_selection(engine: str) -> tuple[str, str, bool]:
+    name, fallback = _ASR_DEFAULTS.get(engine, _ASR_DEFAULTS["fireredasr2"])
+    local, available = _asr_location(name)
+    return (local if available else fallback), local, available
 
 
 def default_model_for_engine(engine: str) -> str:
-    if engine == "sensevoice":
-        model_dir = local_sensevoice_model_path()
-        return str(model_dir) if is_valid_mlx_stt_model(model_dir) else DEFAULT_SENSEVOICE_MODEL
-    if engine == "mimo":
-        model_dir = local_mimo_model_path()
-        return str(model_dir) if is_valid_mlx_stt_model(model_dir) else DEFAULT_MIMO_MODEL
+    # Legacy CLI/Web engines are still supported outside the app registry.
     if engine == "mega":
         model_dir = local_mega_model_path()
         return str(model_dir) if is_valid_mlx_stt_model(model_dir) else DEFAULT_MEGA_MODEL
-    if engine == "qwen3":
-        model_dir = local_qwen3_model_path()
-        return str(model_dir) if is_valid_mlx_stt_model(model_dir) else DEFAULT_QWEN3_MODEL
     if engine == "funasr":
         model_dir = local_funasr_model_path()
         return str(model_dir) if is_valid_mlx_stt_model(model_dir) else DEFAULT_FUNASR_MODEL
-
-    model_dir = local_firered_model_path()
-    return str(model_dir) if is_valid_mlx_stt_model(model_dir) else DEFAULT_MODEL
+    return _asr_selection(engine)[0]
 
 
 def model_catalog() -> list[dict[str, Any]]:
-    firered_dir = local_firered_model_path()
-    sensevoice_dir = local_sensevoice_model_path()
-    mimo_dir = local_mimo_model_path()
-    mega_dir = local_mega_model_path()
-    qwen3_dir = local_qwen3_model_path()
-    funasr_dir = local_funasr_model_path()
-    firered_default = default_model_for_engine("fireredasr2")
-    sensevoice_default = default_model_for_engine("sensevoice")
-    mimo_default = default_model_for_engine("mimo")
-    mega_default = default_model_for_engine("mega")
-    qwen3_default = default_model_for_engine("qwen3")
-    funasr_default = default_model_for_engine("funasr")
-
-    def available_local_path(default: str, local_dir: Path) -> tuple[str, bool]:
-        if is_valid_mlx_stt_model(local_dir):
-            return str(local_dir), True
-        default_path = Path(default)
-        if is_valid_mlx_stt_model(default_path):
-            return str(default_path), True
-        return str(local_dir), False
-
-    firered_local, firered_available = available_local_path(firered_default, firered_dir)
-    sensevoice_local, sensevoice_available = available_local_path(sensevoice_default, sensevoice_dir)
-    mimo_local, mimo_available = available_local_path(mimo_default, mimo_dir)
-    mega_local, mega_available = available_local_path(mega_default, mega_dir)
-    qwen3_local, qwen3_available = available_local_path(qwen3_default, qwen3_dir)
-    qwen3_ja_dir = Path(os.environ.get("MSUB_QWEN3_JA_MODEL") or str(MODELS_DIR / QWEN3_JA_MODEL_DIR)).expanduser()
-
-    mimo_bf16_dir = Path(os.environ.get("MSUB_MIMO_BF16_MODEL") or str(MODELS_DIR / "MiMo-V2.5-ASR-MLX-BF16")).expanduser()
-    funasr_local, funasr_available = available_local_path(funasr_default, funasr_dir)
+    firered_default, firered_local, firered_available = _asr_selection("fireredasr2")
+    sensevoice_default, sensevoice_local, sensevoice_available = _asr_selection("sensevoice")
+    mimo_default, mimo_local, mimo_available = _asr_selection("mimo")
+    qwen3_default, qwen3_local, qwen3_available = _asr_selection("qwen3")
+    qwen3_ja_local, qwen3_ja_available = _asr_location(QWEN3_JA_MODEL_DIR)
+    mimo_bf16_local, mimo_bf16_available = _asr_location("MiMo-V2.5-ASR-MLX-BF16")
     return [
         {
             "engine": "fireredasr2",
@@ -714,8 +705,8 @@ def model_catalog() -> list[dict[str, Any]]:
                 {"repo": DEFAULT_QWEN3_MODEL_ID, "title": "Qwen3-ASR 1.7B · 8bit",
                  "localModel": qwen3_local, "localModelAvailable": qwen3_available},
                 {"repo": QWEN3_JA_MODEL_ID, "title": "Qwen3-ASR 1.7B JA · bf16",
-                 "localModel": str(qwen3_ja_dir),
-                 "localModelAvailable": is_valid_mlx_stt_model(qwen3_ja_dir),
+                 "localModel": qwen3_ja_local,
+                 "localModelAvailable": qwen3_ja_available,
                  "language": "ja"},
             ],
             "defaultModel": qwen3_default,
@@ -738,12 +729,12 @@ def model_catalog() -> list[dict[str, Any]]:
             "title": "MiMo-V2.5-ASR MLX",
             "variants": [
                 {"repo": DEFAULT_MIMO_MODEL_ID, "title": "MiMo V2.5 · 4bit", "localModel": mimo_local, "localModelAvailable": mimo_available},
-                {"repo": "carloshuang1224/MiMo-V2.5-ASR-MLX-BF16", "title": "MiMo V2.5 · BF16", "localModel": str(mimo_bf16_dir), "localModelAvailable": is_valid_mlx_stt_model(mimo_bf16_dir)},
+                {"repo": "carloshuang1224/MiMo-V2.5-ASR-MLX-BF16", "title": "MiMo V2.5 · BF16", "localModel": mimo_bf16_local, "localModelAvailable": mimo_bf16_available},
             ],
             "defaultModel": mimo_default,
             "localModel": mimo_local,
             "localModelAvailable": mimo_available,
-            "supports": ["language", "max_tokens", "temperature", "top_p", "top_k", "context"],
+            "supports": ["language", "max_tokens", "context"],
             "defaults": {
                 "max_tokens": MIMO_DEFAULT_MAX_TOKENS,
                 "temperature": MIMO_DEFAULT_TEMPERATURE,
@@ -2273,6 +2264,11 @@ def _resolve_installed_model_path(item: dict[str, str]) -> tuple[Path, bool, str
             continue
 
     hf_snapshot = _find_hf_cached_snapshot(item.get("repo", ""), feature)
+    # MiMo loads a second model from a sibling directory. Separate Hub
+    # snapshots cannot satisfy that layout and would hide the download button.
+    if hf_snapshot is not None and name.startswith("MiMo-V2.5-ASR-"):
+        if not is_valid_mlx_stt_model(hf_snapshot.parent / "MiMo-Audio-Tokenizer"):
+            return managed_path, False, None
     if hf_snapshot is not None:
         return hf_snapshot, True, str(hf_snapshot)
 
@@ -3391,12 +3387,18 @@ async def run_lip_reading(request: Request) -> JSONResponse:
 
     return JSONResponse(payload)
 
+
 def main() -> None:
     import uvicorn
 
+    # Only the standalone server owns process signals and exit cleanup.
+    # Passing the app directly avoids importing this module a second time under -m.
+    signal.signal(signal.SIGTERM, handle_shutdown_signal)
+    signal.signal(signal.SIGINT, handle_shutdown_signal)
+    atexit.register(request_backend_shutdown, "atexit")
     host = os.getenv("MSUB_HOST", "127.0.0.1")
     port = int(os.getenv("MSUB_PORT", "7860"))
-    uvicorn.run("huz_subtitle.web:app", host=host, port=port, reload=False)
+    uvicorn.run(app, host=host, port=port, reload=False)
 
 
 if __name__ == "__main__":

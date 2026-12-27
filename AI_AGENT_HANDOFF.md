@@ -1,3 +1,25 @@
+## 2026-12-27 · 识别、模型发现与打包回归
+
+本轮基于 `a4dc61e`，保留现有引擎、VAD 阈值和默认音频预处理。原生工程和 SwiftPM 清单当前都以 macOS 27 为目标。后端开发目录与 `Backend/` 快照已同步，版本为 `9faa10186fc3`。
+
+- MiMo 贪心解码跳过词表排序，保留按正负值区分的重复惩罚。原生和 Python Qwen 使用规则目标词构造提示，识别后再执行显式替换。Apple Speech 整段转写与单条重识别共用语言、热词和行宽设置。
+- 模型管理和识别目录共用路径查找逻辑。两端都检查分片索引和空文件。缺少同级音频分词器的 MiMo Hub 缓存不会挡住下载按钮。
+- 后端在应用启动后清理过期任务，避免模块重复加载。降噪只在增强后应用一次语音滤镜。增量打包支持替换只读 FFmpeg 并清除已移除的唇读脚本。
+- 前端补齐 `pyannote_vad_threshold` 透传、侧边栏阈值控件、内置预设映射、四语文案与兼容性回归测试（默认值维持 `0.5`）。
+
+### 验证
+
+- Xcode 27.3 Debug 构建成功。目标机补装了 Metal Toolchain 27C47。核对了应用包中 20 个 Python 文件与后端清单的摘要。
+- Python 含 Metal 187 项通过。快照 CPU 测试 182 项通过，5 项按设计跳过。打包脚本 7 项通过。模块启动、`msub-web`、`huz-web` 均通过本机健康检查与退出测试。
+- Swift 测试 137 项通过，包含原生 Qwen 8bit 真实模型的复用、取消恢复、单条转写和流式预览。此机默认 SwiftPM 构建器调用 XcodeDefault 中的 Metal 占位程序，测试使用 `swift test --build-system native`，真实推理额外使用同一工程编译的 Metal 库。该构建器已弃用，优先用 Xcode 工程构建应用。
+- 63.321 秒的 `test.mp4` 在 CLI 默认参数下得到 19 个语音段。FireRed 的 19 条字幕均非空，起止时间逐条匹配预览且无重叠。MiMo BF16 通过前 6 秒的转写测试。没有人工参考稿，未评估字错率。
+
+### 下一步
+
+1. 在沙盒应用内验证 MiMo 模型与分词器授权、重启后的权限复用，以及 Apple Speech 多语言单条重识别。覆盖多文件队列、暂停取消、撤销和同目录保存。
+2. 给 Xcode scheme 接入单元测试，或修复默认 SwiftPM 构建器的 Metal 工具发现。在干净的 CI 环境复测。
+3. 用带人工标注的长音频和嘈杂片段对照预处理开关，统计漏词、误替换、重复和语音边界误差，再决定是否调整默认参数。
+
 ## 2026-12-01: Multi-engine ASR quality upgrades, model pruning and UI alignment
 
 Fixed Settings Model Manager falsely marking locally available models as uninstalled, and aligned sidebar/preferences model-path rows. Pruned Fun-ASR-Nano-2512, Mega-ASR-bf16 and pyannote-speaker-diarization-community-1 from local models, backend registry and UI while retaining MiMo-V2.5-ASR-MLX-BF16 and Qwen3-ASR-1.7B-8bit. Upgraded FireRedASR2 with 80 Hz high-pass + dynaudnorm preprocessing, repetition retry, adaptive decode params, 12 s default vadMaxSegment and zero-dependency hotword/homophone post-correction (`hotword_corrector.py`). Extended MiMo (`auto`/`yue` languages, deterministic prompt, `repetition_penalty`, hotword/repetition retry), SenseVoiceSmall (sidebar hotword input + repetition retry), native Swift Qwen3 (short-loop detection, 80 Hz high-pass/RMS normalization, explicit hotword rules) and Apple Speech (word-level `audioTimeRange` splitting, 19 languages, hotword rules). Synced `Backend/` snapshot and manifest (`85c9be25...`). Swift 6 syntax checks and Python core module checks pass; full Xcode/SwiftPM build and live GPU/UI QA remain manual in non-sandboxed environment.

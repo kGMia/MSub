@@ -1977,17 +1977,33 @@ final class BackendService {
         return URL(fileURLWithPath: path).standardizedFileURL
     }
 
-    private func isValidModelDirectory(_ url: URL) -> Bool {
-        guard FileManager.default.fileExists(atPath: url.appending(path: "config.json").path),
-              let files = try? FileManager.default.contentsOfDirectory(
-                  at: url,
-                  includingPropertiesForKeys: nil
-              ) else {
-            return false
+    func isValidModelDirectory(_ url: URL) -> Bool {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: url.appending(path: "config.json").path) else { return false }
+
+        func hasWeights(_ file: URL) -> Bool {
+            let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
         }
+
+        // Keep native discovery consistent with the backend while a multi-file
+        // model is downloading. Check each referenced shard only once.
+        let index = url.appending(path: "model.safetensors.index.json")
+        if manager.fileExists(atPath: index.path) {
+            struct Index: Decodable { let weight_map: [String: String] }
+            guard let data = try? Data(contentsOf: index),
+                  let weights = try? JSONDecoder().decode(Index.self, from: data),
+                  !weights.weight_map.isEmpty else { return false }
+            return Set(weights.weight_map.values).allSatisfy { name in
+                !name.isEmpty && !name.contains("/") && hasWeights(url.appending(path: name))
+            }
+        }
+        guard let files = try? manager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) else { return false }
         return files.contains { file in
             let ext = file.pathExtension.lowercased()
-            return ext == "safetensors" || ext == "npz"
+            return (ext == "safetensors" || ext == "npz")
+                && !file.lastPathComponent.contains(/-\d+-of-\d+\.safetensors$/)
+                && hasWeights(file)
         }
     }
 

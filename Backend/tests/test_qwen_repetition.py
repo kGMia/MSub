@@ -3,6 +3,11 @@ import pytest
 import huz_subtitle.cli as cli
 from huz_subtitle.qwen_repetition import has_phrase_loop, accept_retry
 
+@pytest.mark.parametrize("phrase,threshold", [("啊", 8), ("你好", 5), ("谢谢你", 4)])
+def test_short_loops_require_sustained_repetition(phrase, threshold):
+    assert not has_phrase_loop(phrase * (threshold - 1))
+    assert has_phrase_loop((phrase + "，") * threshold)
+
 @pytest.mark.parametrize('text', [
     'これは同じ文章です。' * 4,
     '前置きです。' + 'ありがとうございます。' * 5 + 'ありが',

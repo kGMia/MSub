@@ -25,7 +25,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from collections.abc import Callable
 
-from .hotword_corrector import apply_hotword_correction
+from .hotword_corrector import apply_hotword_correction, prompt_context
 from .qwen_repetition import has_phrase_loop, accept_retry
 
 
@@ -429,7 +429,7 @@ def audio_timeline_sync_filter() -> str | None:
 
 
 def audio_preprocess_filter() -> str | None:
-    """Zero-latency high-pass + dynamic loudness normalization for speech clarity."""
+    """High-pass and dynamic loudness normalization for speech clarity."""
     if not env_bool("MSUB_AUDIO_PREPROCESS", True):
         return None
     value = _clean_configured_model(os.getenv("MSUB_AUDIO_PREPROCESS_FILTER"))
@@ -546,7 +546,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="auto",
         help=(
             "Language hint. SenseVoice supports auto/zh/en/yue/ja/ko/nospeech; "
-            "MiMo supports zh/en; Fun-ASR Nano supports zh/en/ja and Chinese dialect hints; "
+            "MiMo accepts auto/zh/yue/en (yue uses the Chinese prompt); "
+            "Fun-ASR Nano supports zh/en/ja and Chinese dialect hints; "
             "Mega-ASR and Qwen3-ASR support zh/en/yue/ar/de/fr/es/pt/"
             "id/it/ko/ru/th/vi/ja/tr/hi/ms/nl/sv/da/fi/pl/cs/fil/fa/el/ro/hu/mk."
         ),
@@ -556,8 +557,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         dest="asr_context",
         default=os.getenv("MSUB_ASR_CONTEXT", ""),
         help=(
-            "Context/hotword hint for Qwen3-based engines (mega). Plain text, "
-            "e.g. names and domain terms. Ignored by other engines."
+            "Comma-separated terms or wrong=>right replacements. Qwen3 uses target "
+            "terms as hints. FireRedASR2, SenseVoice and MiMo also correct Mandarin "
+            "homophones after recognition."
         ),
     )
     parser.add_argument(
@@ -594,7 +596,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=env_bool("MSUB_PUNCTUATE", False),
         help=(
             "Restore punctuation with FireRedPunc (zh/en). "
-            "Requires the optional 'punc' dependency group."
+            "Requires a compatible installation of fireredasr2s."
         ),
     )
     parser.add_argument(
@@ -1078,9 +1080,10 @@ def extract_audio(
     progress_callback: Callable[[float], None] | None = None,
     duration: float | None = None,
     sample_rate: int = 16000,
+    preprocess: bool = True,
 ) -> None:
     sync_filter = audio_timeline_sync_filter()
-    preprocess_filter = audio_preprocess_filter()
+    preprocess_filter = audio_preprocess_filter() if preprocess else None
     if (
         preprocess_filter is None
         and sync_filter in (None, "aresample=async=1000:first_pts=0")
@@ -4069,7 +4072,8 @@ def denoise_audio_for_run(
         with tempfile.TemporaryDirectory(prefix="msub-denoise-") as tmp:
             source_48k = Path(tmp) / "source-48k.wav"
             enhanced_48k = Path(tmp) / "enhanced-48k.wav"
-            extract_audio(source_path, source_48k, sample_rate=48000)
+            # Apply speech filters just once, after denoising at the model's native rate.
+            extract_audio(source_path, source_48k, sample_rate=48000, preprocess=False)
             model.enhance_file(source_48k, enhanced_48k)
             extract_audio(enhanced_48k, target_path)
         if progress_callback:
@@ -4094,8 +4098,8 @@ def load_punc_model(model_id: str):
         from fireredasr2s.fireredpunc.punc import FireRedPunc, FireRedPuncConfig
     except ImportError as exc:
         raise RuntimeError(
-            "FireRedPunc requires the optional 'punc' dependencies (Python 3.11+). "
-            "Run: UV_CACHE_DIR=.uv-cache uv sync --extra punc"
+            "FireRedPunc requires a compatible fireredasr2s installation. "
+            "The default MLX environment does not include it."
         ) from exc
 
     model_path = Path(str(model_id)).expanduser()
@@ -5411,9 +5415,12 @@ def mlx_stt_runtime_error() -> str | None:
 
 
 def clear_mlx_runtime_cache() -> None:
+    # CPU-only previews have no Metal allocations. Importing MLX just to clear
+    # an empty cache initializes a GPU runtime even on hosts without a device.
+    mx = sys.modules.get("mlx.core")
+    if mx is None:
+        return
     try:
-        import mlx.core as mx
-
         clear_cache = getattr(mx, "clear_cache", None)
         if callable(clear_cache):
             clear_cache()
@@ -5489,14 +5496,10 @@ def clear_aux_model_caches() -> None:
     load_word_aligner.cache_clear()
     load_punc_model.cache_clear()
     load_denoise_model.cache_clear()
-    with contextlib.suppress(Exception):
-        from .emotion_mlx import load_emotion_mlx_model
-
-        load_emotion_mlx_model.cache_clear()
-    with contextlib.suppress(Exception):
-        from .panns_mlx import clear_panns_mlx_model_cache
-
-        clear_panns_mlx_model_cache()
+    if emotion := sys.modules.get(f"{__package__}.emotion_mlx"):
+        emotion.load_emotion_mlx_model.cache_clear()
+    if panns := sys.modules.get(f"{__package__}.panns_mlx"):
+        panns.load_panns_mlx_model.cache_clear()
     gc.collect()
     clear_mlx_runtime_cache()
 
@@ -5802,6 +5805,13 @@ def hotwords_from_context(context: str | None) -> list[str]:
     return [part.strip() for part in parts if part.strip()]
 
 
+def correct_transcript(text: str, args: argparse.Namespace, engine: str) -> str:
+    context = getattr(args, "asr_context", "")
+    if not context or engine not in {"qwen3", "fireredasr2", "sensevoice", "mimo"}:
+        return text
+    return apply_hotword_correction(text, context, explicit_only=engine == "qwen3")
+
+
 def generation_kwargs_for_engine(args: argparse.Namespace) -> dict:
     gen_kwargs = dict(getattr(args, "gen_kwargs", None) or {})
     engine = resolve_asr_engine(args.model, args.asr_engine)
@@ -5825,6 +5835,8 @@ def generation_kwargs_for_engine(args: argparse.Namespace) -> dict:
         if language not in {"auto", "nospeech"}:
             gen_kwargs.setdefault("language", language)
         context = str(getattr(args, "asr_context", "") or "").strip()
+        if engine == "qwen3" and context:
+            context = prompt_context(context)
         if context:
             gen_kwargs.setdefault("system_prompt", context)
         gen_kwargs.setdefault("max_tokens", args.mimo_max_tokens)
@@ -6457,9 +6469,7 @@ def _transcribe_prepared_segments(
                         }
                     )
                 continue
-            asr_context = str(getattr(chunk_args, "asr_context", "") or "").strip()
-            if asr_context and chunk_engine in {"fireredasr2", "sensevoice", "mimo"}:
-                text = apply_hotword_correction(text, asr_context)
+            text = correct_transcript(text, chunk_args, chunk_engine)
             if (
                 chunk_args.min_confidence > 0
                 and confidence is not None
@@ -6906,6 +6916,7 @@ def run(
             try:
                 result = transcribe_one(model, audio_path, args)
                 text = clean_text(getattr(result, "text", ""))
+                text = correct_transcript(text, args, args.asr_engine)
                 metadata = metadata_from_result(result)
                 if rich_metadata_model is not None:
                     try:
