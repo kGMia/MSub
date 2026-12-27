@@ -44,7 +44,51 @@
 		DAF700000000000000000005 /* NativeFireRedVAD.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF700000000000000000006 /* NativeFireRedVAD.swift */; };
 		DAF800000000000000000001 /* PreparedAudioCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF800000000000000000002 /* PreparedAudioCache.swift */; };
 		DAF900000000000000000001 /* LipReadingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF900000000000000000002 /* LipReadingSheet.swift */; };
+		000000000000000000001101 /* ASRModelVariantTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001201 /* ASRModelVariantTests.swift */; };
+		000000000000000000001102 /* AudioEventSegmentMarkerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001202 /* AudioEventSegmentMarkerTests.swift */; };
+		000000000000000000001103 /* BackendWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001203 /* BackendWorkspaceTests.swift */; };
+		000000000000000000001104 /* FileQueueOrderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001204 /* FileQueueOrderTests.swift */; };
+		000000000000000000001105 /* MeaninglessCueDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001205 /* MeaninglessCueDetectorTests.swift */; };
+		000000000000000000001106 /* NativeAudioExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001206 /* NativeAudioExporterTests.swift */; };
+		000000000000000000001107 /* NativeAudioPreparationReuseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001207 /* NativeAudioPreparationReuseTests.swift */; };
+		000000000000000000001108 /* NativeFireRedVADTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001208 /* NativeFireRedVADTests.swift */; };
+		000000000000000000001109 /* NativeMLXLibrarySearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001209 /* NativeMLXLibrarySearchTests.swift */; };
+		00000000000000000000110A /* NativeQwenDiagnosticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000120A /* NativeQwenDiagnosticsTests.swift */; };
+		00000000000000000000110B /* NativeQwenRepetitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000120B /* NativeQwenRepetitionTests.swift */; };
+		00000000000000000000110C /* NativeQwenResidencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000120C /* NativeQwenResidencyTests.swift */; };
+		00000000000000000000110D /* NativeQwenServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000120D /* NativeQwenServiceTests.swift */; };
+		00000000000000000000110E /* NativeQwenStreamingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000120E /* NativeQwenStreamingTests.swift */; };
+		00000000000000000000110F /* PreparedAudioCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000120F /* PreparedAudioCacheTests.swift */; };
+		000000000000000000001110 /* PyannoteVADThresholdTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001210 /* PyannoteVADThresholdTests.swift */; };
+		000000000000000000001111 /* SubtitleBatchEditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001211 /* SubtitleBatchEditTests.swift */; };
+		000000000000000000001112 /* SubtitleBilingualTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001212 /* SubtitleBilingualTests.swift */; };
+		000000000000000000001113 /* SubtitleCueDuplicateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001213 /* SubtitleCueDuplicateTests.swift */; };
+		000000000000000000001114 /* SubtitleCueMergeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001214 /* SubtitleCueMergeTests.swift */; };
+		000000000000000000001115 /* SubtitleCueSplitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001215 /* SubtitleCueSplitTests.swift */; };
+		000000000000000000001116 /* SubtitleCueStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001216 /* SubtitleCueStyleTests.swift */; };
+		000000000000000000001117 /* SubtitleDraftPreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001217 /* SubtitleDraftPreviewTests.swift */; };
+		000000000000000000001118 /* SubtitleDraftStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001218 /* SubtitleDraftStoreTests.swift */; };
+		000000000000000000001119 /* SubtitleEditHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001219 /* SubtitleEditHistoryTests.swift */; };
+		00000000000000000000111A /* SubtitleEditorCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000121A /* SubtitleEditorCacheTests.swift */; };
+		00000000000000000000111B /* SubtitleQualityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000121B /* SubtitleQualityTests.swift */; };
+		00000000000000000000111C /* SubtitleReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000121C /* SubtitleReviewTests.swift */; };
+		00000000000000000000111D /* SubtitleSearchTimelineCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000121D /* SubtitleSearchTimelineCacheTests.swift */; };
+		00000000000000000000111E /* SubtitleTextSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000121E /* SubtitleTextSearchTests.swift */; };
+		00000000000000000000111F /* SubtitleTimingCalibrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000121F /* SubtitleTimingCalibrationTests.swift */; };
+		000000000000000000001120 /* SubtitleTimingWriteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001220 /* SubtitleTimingWriteTests.swift */; };
+		000000000000000000001121 /* TimelineInteractionCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001221 /* TimelineInteractionCacheTests.swift */; };
+		000000000000000000001122 /* TimelineRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000001222 /* TimelineRenderingTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		000000000000000000001801 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000003 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000002;
+			remoteInfo = MSub;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		000000000000000000000201 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
@@ -87,6 +131,41 @@
 		DAF700000000000000000006 /* NativeFireRedVAD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeFireRedVAD.swift; sourceTree = "<group>"; };
 		DAF800000000000000000002 /* PreparedAudioCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedAudioCache.swift; sourceTree = "<group>"; };
 		DAF900000000000000000002 /* LipReadingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LipReadingSheet.swift; sourceTree = "<group>"; };
+		000000000000000000001201 /* ASRModelVariantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ASRModelVariantTests.swift; sourceTree = "<group>"; };
+		000000000000000000001202 /* AudioEventSegmentMarkerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEventSegmentMarkerTests.swift; sourceTree = "<group>"; };
+		000000000000000000001203 /* BackendWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendWorkspaceTests.swift; sourceTree = "<group>"; };
+		000000000000000000001204 /* FileQueueOrderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileQueueOrderTests.swift; sourceTree = "<group>"; };
+		000000000000000000001205 /* MeaninglessCueDetectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeaninglessCueDetectorTests.swift; sourceTree = "<group>"; };
+		000000000000000000001206 /* NativeAudioExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAudioExporterTests.swift; sourceTree = "<group>"; };
+		000000000000000000001207 /* NativeAudioPreparationReuseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAudioPreparationReuseTests.swift; sourceTree = "<group>"; };
+		000000000000000000001208 /* NativeFireRedVADTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeFireRedVADTests.swift; sourceTree = "<group>"; };
+		000000000000000000001209 /* NativeMLXLibrarySearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMLXLibrarySearchTests.swift; sourceTree = "<group>"; };
+		00000000000000000000120A /* NativeQwenDiagnosticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenDiagnosticsTests.swift; sourceTree = "<group>"; };
+		00000000000000000000120B /* NativeQwenRepetitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenRepetitionTests.swift; sourceTree = "<group>"; };
+		00000000000000000000120C /* NativeQwenResidencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenResidencyTests.swift; sourceTree = "<group>"; };
+		00000000000000000000120D /* NativeQwenServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenServiceTests.swift; sourceTree = "<group>"; };
+		00000000000000000000120E /* NativeQwenStreamingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQwenStreamingTests.swift; sourceTree = "<group>"; };
+		00000000000000000000120F /* PreparedAudioCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedAudioCacheTests.swift; sourceTree = "<group>"; };
+		000000000000000000001210 /* PyannoteVADThresholdTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PyannoteVADThresholdTests.swift; sourceTree = "<group>"; };
+		000000000000000000001211 /* SubtitleBatchEditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleBatchEditTests.swift; sourceTree = "<group>"; };
+		000000000000000000001212 /* SubtitleBilingualTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleBilingualTests.swift; sourceTree = "<group>"; };
+		000000000000000000001213 /* SubtitleCueDuplicateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleCueDuplicateTests.swift; sourceTree = "<group>"; };
+		000000000000000000001214 /* SubtitleCueMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleCueMergeTests.swift; sourceTree = "<group>"; };
+		000000000000000000001215 /* SubtitleCueSplitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleCueSplitTests.swift; sourceTree = "<group>"; };
+		000000000000000000001216 /* SubtitleCueStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleCueStyleTests.swift; sourceTree = "<group>"; };
+		000000000000000000001217 /* SubtitleDraftPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleDraftPreviewTests.swift; sourceTree = "<group>"; };
+		000000000000000000001218 /* SubtitleDraftStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleDraftStoreTests.swift; sourceTree = "<group>"; };
+		000000000000000000001219 /* SubtitleEditHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleEditHistoryTests.swift; sourceTree = "<group>"; };
+		00000000000000000000121A /* SubtitleEditorCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleEditorCacheTests.swift; sourceTree = "<group>"; };
+		00000000000000000000121B /* SubtitleQualityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleQualityTests.swift; sourceTree = "<group>"; };
+		00000000000000000000121C /* SubtitleReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleReviewTests.swift; sourceTree = "<group>"; };
+		00000000000000000000121D /* SubtitleSearchTimelineCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleSearchTimelineCacheTests.swift; sourceTree = "<group>"; };
+		00000000000000000000121E /* SubtitleTextSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleTextSearchTests.swift; sourceTree = "<group>"; };
+		00000000000000000000121F /* SubtitleTimingCalibrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleTimingCalibrationTests.swift; sourceTree = "<group>"; };
+		000000000000000000001220 /* SubtitleTimingWriteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleTimingWriteTests.swift; sourceTree = "<group>"; };
+		000000000000000000001221 /* TimelineInteractionCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineInteractionCacheTests.swift; sourceTree = "<group>"; };
+		000000000000000000001222 /* TimelineRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineRenderingTests.swift; sourceTree = "<group>"; };
+		000000000000000000001301 /* MSubTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MSubTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -94,6 +173,11 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				000000000000000000000112 /* MLXAudioSTT in Frameworks */,
+			);
+		};
+		000000000000000000001404 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -105,6 +189,7 @@
 				973399052FBE32A400FDA459 /* AppIcon.icon */,
 				00000000000000000000020A /* MSub.entitlements */,
 				000000000000000000000010 /* MSub */,
+				000000000000000000000013 /* MSubTests */,
 				000000000000000000000011 /* Scripts */,
 				000000000000000000000012 /* Products */,
 				974192942FBD973900E74857 /* Localizable.xcstrings */,
@@ -166,8 +251,51 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000301 /* MSub.app */,
+				000000000000000000001301 /* MSubTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		000000000000000000000013 /* MSubTests */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000001201 /* ASRModelVariantTests.swift */,
+				000000000000000000001202 /* AudioEventSegmentMarkerTests.swift */,
+				000000000000000000001203 /* BackendWorkspaceTests.swift */,
+				000000000000000000001204 /* FileQueueOrderTests.swift */,
+				000000000000000000001205 /* MeaninglessCueDetectorTests.swift */,
+				000000000000000000001206 /* NativeAudioExporterTests.swift */,
+				000000000000000000001207 /* NativeAudioPreparationReuseTests.swift */,
+				000000000000000000001208 /* NativeFireRedVADTests.swift */,
+				000000000000000000001209 /* NativeMLXLibrarySearchTests.swift */,
+				00000000000000000000120A /* NativeQwenDiagnosticsTests.swift */,
+				00000000000000000000120B /* NativeQwenRepetitionTests.swift */,
+				00000000000000000000120C /* NativeQwenResidencyTests.swift */,
+				00000000000000000000120D /* NativeQwenServiceTests.swift */,
+				00000000000000000000120E /* NativeQwenStreamingTests.swift */,
+				00000000000000000000120F /* PreparedAudioCacheTests.swift */,
+				000000000000000000001210 /* PyannoteVADThresholdTests.swift */,
+				000000000000000000001211 /* SubtitleBatchEditTests.swift */,
+				000000000000000000001212 /* SubtitleBilingualTests.swift */,
+				000000000000000000001213 /* SubtitleCueDuplicateTests.swift */,
+				000000000000000000001214 /* SubtitleCueMergeTests.swift */,
+				000000000000000000001215 /* SubtitleCueSplitTests.swift */,
+				000000000000000000001216 /* SubtitleCueStyleTests.swift */,
+				000000000000000000001217 /* SubtitleDraftPreviewTests.swift */,
+				000000000000000000001218 /* SubtitleDraftStoreTests.swift */,
+				000000000000000000001219 /* SubtitleEditHistoryTests.swift */,
+				00000000000000000000121A /* SubtitleEditorCacheTests.swift */,
+				00000000000000000000121B /* SubtitleQualityTests.swift */,
+				00000000000000000000121C /* SubtitleReviewTests.swift */,
+				00000000000000000000121D /* SubtitleSearchTimelineCacheTests.swift */,
+				00000000000000000000121E /* SubtitleTextSearchTests.swift */,
+				00000000000000000000121F /* SubtitleTimingCalibrationTests.swift */,
+				000000000000000000001220 /* SubtitleTimingWriteTests.swift */,
+				000000000000000000001221 /* TimelineInteractionCacheTests.swift */,
+				000000000000000000001222 /* TimelineRenderingTests.swift */,
+			);
+			name = MSubTests;
+			path = Tests/MSubTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -192,6 +320,24 @@
 			productReference = 000000000000000000000301 /* MSub.app */;
 			productType = "com.apple.product-type.application";
 		};
+		000000000000000000001002 /* MSubTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000001502 /* Build configuration list for PBXNativeTarget "MSubTests" */;
+			buildPhases = (
+				000000000000000000001401 /* Sources */,
+				000000000000000000001404 /* Frameworks */,
+				000000000000000000001403 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				000000000000000000001802 /* PBXTargetDependency */,
+			);
+			name = MSubTests;
+			productName = MSubTests;
+			productReference = 000000000000000000001301 /* MSubTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -204,6 +350,10 @@
 				TargetAttributes = {
 					000000000000000000000002 = {
 						CreatedOnToolsVersion = 26.0;
+					};
+					000000000000000000001002 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 000000000000000000000002;
 					};
 				};
 			};
@@ -225,6 +375,7 @@
 			projectRoot = "";
 			targets = (
 				000000000000000000000002 /* MSub */,
+				000000000000000000001002 /* MSubTests */,
 			);
 		};
 /* End PBXProject section */
@@ -238,6 +389,11 @@
 				9798620E2FD1641A00D14772 /* README.zh-Hant.md in Resources */,
 				974192942FBD973900E74858 /* Localizable.xcstrings in Resources */,
 				973399062FBE32A400FDA459 /* AppIcon.icon in Resources */,
+			);
+		};
+		000000000000000000001403 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
 			);
 		};
 /* End PBXResourcesBuildPhase section */
@@ -309,7 +465,54 @@
 				974075182FCAEA950019F9A1 /* TranslationService.swift in Sources */,
 			);
 		};
+		000000000000000000001401 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				000000000000000000001101 /* ASRModelVariantTests.swift in Sources */,
+				000000000000000000001102 /* AudioEventSegmentMarkerTests.swift in Sources */,
+				000000000000000000001103 /* BackendWorkspaceTests.swift in Sources */,
+				000000000000000000001104 /* FileQueueOrderTests.swift in Sources */,
+				000000000000000000001105 /* MeaninglessCueDetectorTests.swift in Sources */,
+				000000000000000000001106 /* NativeAudioExporterTests.swift in Sources */,
+				000000000000000000001107 /* NativeAudioPreparationReuseTests.swift in Sources */,
+				000000000000000000001108 /* NativeFireRedVADTests.swift in Sources */,
+				000000000000000000001109 /* NativeMLXLibrarySearchTests.swift in Sources */,
+				00000000000000000000110A /* NativeQwenDiagnosticsTests.swift in Sources */,
+				00000000000000000000110B /* NativeQwenRepetitionTests.swift in Sources */,
+				00000000000000000000110C /* NativeQwenResidencyTests.swift in Sources */,
+				00000000000000000000110D /* NativeQwenServiceTests.swift in Sources */,
+				00000000000000000000110E /* NativeQwenStreamingTests.swift in Sources */,
+				00000000000000000000110F /* PreparedAudioCacheTests.swift in Sources */,
+				000000000000000000001110 /* PyannoteVADThresholdTests.swift in Sources */,
+				000000000000000000001111 /* SubtitleBatchEditTests.swift in Sources */,
+				000000000000000000001112 /* SubtitleBilingualTests.swift in Sources */,
+				000000000000000000001113 /* SubtitleCueDuplicateTests.swift in Sources */,
+				000000000000000000001114 /* SubtitleCueMergeTests.swift in Sources */,
+				000000000000000000001115 /* SubtitleCueSplitTests.swift in Sources */,
+				000000000000000000001116 /* SubtitleCueStyleTests.swift in Sources */,
+				000000000000000000001117 /* SubtitleDraftPreviewTests.swift in Sources */,
+				000000000000000000001118 /* SubtitleDraftStoreTests.swift in Sources */,
+				000000000000000000001119 /* SubtitleEditHistoryTests.swift in Sources */,
+				00000000000000000000111A /* SubtitleEditorCacheTests.swift in Sources */,
+				00000000000000000000111B /* SubtitleQualityTests.swift in Sources */,
+				00000000000000000000111C /* SubtitleReviewTests.swift in Sources */,
+				00000000000000000000111D /* SubtitleSearchTimelineCacheTests.swift in Sources */,
+				00000000000000000000111E /* SubtitleTextSearchTests.swift in Sources */,
+				00000000000000000000111F /* SubtitleTimingCalibrationTests.swift in Sources */,
+				000000000000000000001120 /* SubtitleTimingWriteTests.swift in Sources */,
+				000000000000000000001121 /* TimelineInteractionCacheTests.swift in Sources */,
+				000000000000000000001122 /* TimelineRenderingTests.swift in Sources */,
+			);
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		000000000000000000001802 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000002 /* MSub */;
+			targetProxy = 000000000000000000001801 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		000000000000000000000601 /* Debug configuration for PBXProject "MSub" */ = {
@@ -505,6 +708,58 @@
 			};
 			name = Release;
 		};
+		000000000000000000001603 /* Debug configuration for PBXNativeTarget "MSubTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 25;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.msub.MSubTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MSub.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MSub";
+			};
+			name = Debug;
+		};
+		000000000000000000001604 /* Release configuration for PBXNativeTarget "MSubTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 25;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.msub.MSubTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MSub.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MSub";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -521,6 +776,14 @@
 			buildConfigurations = (
 				000000000000000000000603 /* Debug configuration for PBXNativeTarget "MSub" */,
 				000000000000000000000604 /* Release configuration for PBXNativeTarget "MSub" */,
+			);
+			defaultConfigurationName = Debug;
+		};
+		000000000000000000001502 /* Build configuration list for PBXNativeTarget "MSubTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000001603 /* Debug configuration for PBXNativeTarget "MSubTests" */,
+				000000000000000000001604 /* Release configuration for PBXNativeTarget "MSubTests" */,
 			);
 			defaultConfigurationName = Debug;
 		};
