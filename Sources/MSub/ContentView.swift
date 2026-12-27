@@ -3114,6 +3114,7 @@ struct ContentView: View {
         cues.insert(newCue, at: insertIdx)
         for offset in cues.indices { cues[offset].index = offset + 1 }
         files[activeIndex].cues = cues
+        syncActivePreviewText(at: activeIndex)
         files[activeIndex].selectedCueID = newCue.id
         cueListSelection = [newCue.id]
     }
@@ -3176,6 +3177,7 @@ struct ContentView: View {
             cues[offset].end += safeOffset
         }
         files[activeIndex].cues = cues
+        syncActivePreviewText(at: activeIndex)
     }
 
     private func closeGapsAmongSelectedCues(targetGap rawGap: Double, ids: Set<SubtitleCue.ID>) {
@@ -3198,6 +3200,7 @@ struct ContentView: View {
         guard cues != files[activeIndex].cues else { return }
         registerCueListEdit("undo.adjustTiming")
         files[activeIndex].cues = cues
+        syncActivePreviewText(at: activeIndex)
     }
 
     private func cueFrameNumber(_ seconds: Double, frameRate: Double) -> String {
@@ -3253,6 +3256,7 @@ struct ContentView: View {
             guard files[activeIndex].cues[idx].speaker != speaker else { return }
             registerCueListEdit("undo.editSpeaker", cueID: cueID, field: "speaker")
             files[activeIndex].cues[idx].speaker = speaker
+            syncActivePreviewText(at: activeIndex)
         }
     }
 
@@ -3270,6 +3274,26 @@ struct ContentView: View {
             guard files[activeIndex].cues[idx].text != text else { return }
             registerCueListEdit("undo.editSubtitle", cueID: cueID, field: "text")
             files[activeIndex].cues[idx].text = text
+            syncActivePreviewText(at: activeIndex)
+        }
+    }
+
+    private func syncActivePreviewText(at index: Int) {
+        guard files.indices.contains(index) else { return }
+        files[index].previewText = SubtitleDocument.serialize(files[index].cues, format: files[index].outputFormat)
+    }
+
+    private func reconcileSelection(at index: Int) {
+        guard files.indices.contains(index) else { return }
+        let validIDs = Set(files[index].cues.map(\.id))
+        if let selectedID = files[index].selectedCueID, !validIDs.contains(selectedID) {
+            files[index].selectedCueID = files[index].cues.first?.id
+        }
+        if activeIndex == index {
+            cueListSelection.formIntersection(validIDs)
+            if cueListSelection.isEmpty, let selectedID = files[index].selectedCueID {
+                cueListSelection = [selectedID]
+            }
         }
     }
 
@@ -3280,9 +3304,10 @@ struct ContentView: View {
         var cues = files[activeIndex].cues.filter { !ids.contains($0.id) }
         for offset in cues.indices { cues[offset].index = offset + 1 }
         files[activeIndex].cues = cues
+        syncActivePreviewText(at: activeIndex)
         cueListSelection.subtract(ids)
         if let selectedID = files[activeIndex].selectedCueID, ids.contains(selectedID) {
-            files[activeIndex].selectedCueID = nil
+            files[activeIndex].selectedCueID = cues.first?.id
         }
     }
 
@@ -4027,11 +4052,15 @@ struct ContentView: View {
         cueListUndo.restoreHandler = { snapshot, action in
             guard let index = files.firstIndex(where: { $0.id == snapshot.slotID }) else { return }
             cueListEditBurst = nil
+            if activeSlot?.id == snapshot.slotID, playback.isLooping || playback.isReviewing {
+                playback.seek(to: playback.currentTime, pause: true)
+            }
             registerCueListSnapshot(cueListSnapshot(at: index), action: action)
             files[index].cues = snapshot.cues
             files[index].selectedCueID = snapshot.selectedCueID
             files[index].previewText = SubtitleDocument.serialize(snapshot.cues, format: files[index].outputFormat)
             if activeSlot?.id == snapshot.slotID { cueListSelection = snapshot.selection }
+            reconcileSelection(at: index)
         }
         translationUndo.restoreHandler = { slotID, restoredCues in
             self.applyTranslationSnapshot(slotID: slotID, cues: restoredCues)
@@ -4039,10 +4068,14 @@ struct ContentView: View {
         lipReadingUndo.restoreHandler = { slotID, restoredCues in
             guard let index = self.files.firstIndex(where: { $0.id == slotID }) else { return }
             let currentCues = self.files[index].cues
+            if self.activeSlot?.id == slotID, self.playback.isLooping || self.playback.isReviewing {
+                self.playback.seek(to: self.playback.currentTime, pause: true)
+            }
             self.update(at: index) { slot in
                 slot.cues = restoredCues
                 slot.previewText = SubtitleDocument.serialize(restoredCues, format: slot.outputFormat)
             }
+            self.reconcileSelection(at: index)
             self.registerLipReadingUndoStep(slotID: slotID, cues: currentCues)
         }
         timingUndo.restoreHandler = { slotID, restoredCues in
@@ -4055,6 +4088,7 @@ struct ContentView: View {
                 $0.cues = restoredCues
                 $0.previewText = SubtitleDocument.serialize(restoredCues, format: $0.outputFormat)
             }
+            self.reconcileSelection(at: index)
             self.registerTimingUndoStep(slotID: slotID, cues: current)
         }
     }
@@ -4062,10 +4096,14 @@ struct ContentView: View {
     private func applyTranslationSnapshot(slotID: UUID, cues: [SubtitleCue]) {
         guard let index = files.firstIndex(where: { $0.id == slotID }) else { return }
         let currentCues = files[index].cues
+        if activeSlot?.id == slotID, playback.isLooping || playback.isReviewing {
+            playback.seek(to: playback.currentTime, pause: true)
+        }
         update(at: index) { slot in
             slot.cues = cues
             slot.previewText = SubtitleDocument.serialize(cues, format: slot.outputFormat)
         }
+        reconcileSelection(at: index)
         registerTranslationUndoStep(slotID: slotID, cues: currentCues)
     }
 
@@ -4102,6 +4140,7 @@ struct ContentView: View {
     private func restoreEditingDrafts() {
         guard canReorderFiles else { return }
         let drafts = draftStore.resumeRecovery()
+        let firstRestoredIndex = files.count
         for draft in drafts {
             // Keep both copies if this media is already open: recovery must not
             // overwrite newer in-memory edits or discard the saved draft.
@@ -4111,7 +4150,13 @@ struct ContentView: View {
                 loadMediaInfo(for: slot.url, slotID: slot.id)
             }
         }
-        if !files.isEmpty { activeIndex = 0; detailTab = .output }
+        if !drafts.isEmpty, files.indices.contains(firstRestoredIndex) {
+            activeIndex = firstRestoredIndex
+            detailTab = .output
+        } else if !files.isEmpty {
+            activeIndex = 0
+            detailTab = .output
+        }
         draftStore.schedule(files.map(SubtitleDraft.init))
     }
 

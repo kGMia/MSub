@@ -611,3 +611,11 @@ build_rules:
 - Five direct Swift checks of production FileQueueOrder implementation passed; regression tests also saved. See MACOS27_ADAPTATION.md for scope and manual acceptance.
 
 - Final Xcode27 build PASS on usual DerivedData: /tmp/msub-sdk27-build.log. No full UI/model test suite run per request; macOS26 runtime fallback not exercised. No commits created.
+
+## P1-2 Subtitle edit undo, draft recovery, and timeline interaction consistency 2026-12-26
+
+- Hardened `SubtitleDraftStore`: `dismissRecovery()` now clears `session.json` immediately via `flush([])` when no pending edits exist (preventing dismissed drafts from reappearing on next launch), and `SubtitleDraft.restoredSlot()` populates `slot.segments` from restored `cues` for Segments/Timeline parity.
+- Hardened `SubtitleDocument` undo snapshots: `SubtitleUndoSnapshot` now captures `fileID` and `originalCues`; `restoreUndoSnapshot` and `applyUndoSnapshot` guard against cross-slot restoration, stop active loop/review playback, cancel in-progress inline speaker edits, and restore `originalCues` so speaker rename/recolor undo does not leave false edited-field markers.
+- Hardened `ContentView` cue-list editing, undo coordinators, and draft recovery focus: synchronized `previewText` after all Cue List edits/insertions/shifts/gap-closing/deletions, reconciled `selectedCueID` and `cueListSelection` (plus loop/review pause) across `cueListUndo`, `translationUndo`, `lipReadingUndo`, and `timingUndo` restores, and focused the first newly restored draft in `restoreEditingDrafts()`.
+- Hardened `TimelineEditor` interaction cleanup: added `.onDisappear` cleanup in `ZoomableTimeline` and `WaveformTimelineEditor` (plus selection-change guard) so cancelled drags/zooms never leave `.scrollDisabled` or `timelineCueDragUndoSnapshot` stuck, guarded `moveCueGesture` against `duration <= 0` clamping, and balanced `NSCursor.resizeLeftRight` push/pop via `ResizeCursorHoverModifier`.
+- Added regression unit tests in `Tests/MSubTests/SubtitleDraftStoreTests.swift`. Verified with `xcrun swiftc -parse -swift-version 6` and `Scripts/test-xcode-project-sync.py`; full `xcodebuild test` requires host Xcode outside sandbox.

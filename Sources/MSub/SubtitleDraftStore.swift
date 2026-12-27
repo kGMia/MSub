@@ -80,6 +80,11 @@ struct SubtitleDraft: Codable, Equatable, Sendable {
         var slot = FileSlot(url: usable)
         slot.cues = cues
         slot.originalCues = originalCues
+        if !cues.isEmpty {
+            slot.segments = cues.map {
+                SubtitleSegment(index: $0.index, start: $0.start, end: $0.end, duration: $0.duration)
+            }
+        }
         slot.speakerColors = speakerColors
         slot.selectedCueID = cues.contains(where: { $0.id == selectedCueID }) ? selectedCueID : cues.first?.id
         slot.duration = duration
@@ -139,7 +144,11 @@ final class SubtitleDraftStore {
     func dismissRecovery() {
         recoveryPending = false
         recoverable = []
-        if let pending { schedule(pending) }
+        if let pending {
+            schedule(pending)
+        } else {
+            flush([])
+        }
     }
 
     func schedule(_ documents: [SubtitleDraft]) {

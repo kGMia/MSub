@@ -255,6 +255,13 @@ struct ZoomableTimeline: View {
                     scheduleSliderZoomSessionCleanup()
                 }
             }
+            .onDisappear {
+                sliderZoomCleanupTask?.cancel()
+                sliderZoomCleanupTask = nil
+                magnifySession = nil
+                sliderZoomSession = nil
+                isHandleDragging = false
+            }
         }
     }
 
@@ -970,6 +977,26 @@ struct WaveformTimelineEditor: View {
             )
             .animation(.easeInOut(duration: 0.22), value: highlightTerm)
             .animation(.easeInOut(duration: 0.22), value: findTerm)
+            .onChange(of: selectedCueID) { _, newValue in
+                if let activeID = dragSession?.cueID ?? moveSession?.cueID, activeID != newValue {
+                    finishActiveDragSessions()
+                }
+            }
+            .onDisappear {
+                finishActiveDragSessions()
+            }
+        }
+    }
+
+    private func finishActiveDragSessions() {
+        let hadTimingSession = dragSession != nil || moveSession != nil
+        dragSession = nil
+        moveSession = nil
+        hoveredCueID = nil
+        isHandleDragging = false
+        if hadTimingSession {
+            if let normalized = SubtitleDocument.normalizedIfNeeded(cues) { cues = normalized }
+            onCueTimingEditEnded()
         }
     }
 
@@ -1273,13 +1300,7 @@ struct WaveformTimelineEditor: View {
         }
         .contentShape(Rectangle())
         .animation(.spring(response: 0.2, dampingFraction: 0.72), value: dragging)
-        .onHover { hovering in
-            if hovering {
-                NSCursor.resizeLeftRight.push()
-            } else {
-                NSCursor.pop()
-            }
-        }
+        .modifier(ResizeCursorHoverModifier())
     }
 
     private func handleHitArea(selected: Bool, dragging: Bool) -> some View {
@@ -1292,13 +1313,7 @@ struct WaveformTimelineEditor: View {
         }
         .contentShape(Rectangle())
         .animation(.easeOut(duration: 0.12), value: dragging)
-        .onHover { hovering in
-            if hovering {
-                NSCursor.resizeLeftRight.push()
-            } else {
-                NSCursor.pop()
-            }
-        }
+        .modifier(ResizeCursorHoverModifier())
     }
 
     private func handleDragGesture(for cue: Binding<SubtitleCue>, edge: Edge, width: CGFloat) -> some Gesture {
@@ -1388,8 +1403,10 @@ struct WaveformTimelineEditor: View {
                     guard let session = moveSession else { return }
                     let cueDuration = max(0.05, session.initialEnd - session.initialStart)
                     let delta = Double(value.translation.width / max(width, 1)) * duration
-                    let upperStart = max(0, duration - cueDuration)
-                    let rawStart = clamp(session.initialStart + delta, 0, upperStart)
+                    let unclampedStart = max(0, session.initialStart + delta)
+                    let rawStart = duration > 0
+                        ? clamp(unclampedStart, 0, max(0, duration - cueDuration))
+                        : unclampedStart
                     let snapResult = snappedCueMove(
                         start: rawStart,
                         end: rawStart + cueDuration,
@@ -1693,5 +1710,28 @@ private struct TimeRulerCanvas: View, Equatable {
             return interval
         }
         return intervals.last ?? 120
+    }
+}
+
+private struct ResizeCursorHoverModifier: ViewModifier {
+    @State private var isHovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { hovering in
+                guard hovering != isHovering else { return }
+                isHovering = hovering
+                if hovering {
+                    NSCursor.resizeLeftRight.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .onDisappear {
+                if isHovering {
+                    isHovering = false
+                    NSCursor.pop()
+                }
+            }
     }
 }

@@ -956,7 +956,9 @@ struct SubtitleTimingCalibration: Equatable {
 }
 
 private struct SubtitleUndoSnapshot: Equatable {
+    let fileID: UUID
     let cues: [SubtitleCue]
+    let originalCues: [SubtitleCue]
     let selectedCueID: SubtitleCue.ID?
     let speakerColors: [String: String]
     let batchCueIDs: Set<SubtitleCue.ID>
@@ -2505,7 +2507,9 @@ struct SubtitleEditorPanel: View {
 
     private func makeUndoSnapshot() -> SubtitleUndoSnapshot {
         SubtitleUndoSnapshot(
+            fileID: slot.id,
             cues: slot.cues,
+            originalCues: slot.originalCues,
             selectedCueID: slot.selectedCueID,
             speakerColors: slot.speakerColors,
             batchCueIDs: batchCueIDs
@@ -2530,6 +2534,7 @@ struct SubtitleEditorPanel: View {
     }
 
     private func restoreUndoSnapshot(_ snapshot: SubtitleUndoSnapshot, actionName: String) {
+        guard snapshot.fileID == slot.id else { return }
         let redoSnapshot = makeUndoSnapshot()
         applyUndoSnapshot(snapshot)
         guard let undoManager else { return }
@@ -2540,11 +2545,19 @@ struct SubtitleEditorPanel: View {
     }
 
     private func applyUndoSnapshot(_ snapshot: SubtitleUndoSnapshot) {
+        guard snapshot.fileID == slot.id else { return }
         previewSyncTask?.cancel()
         termStatsTask?.cancel()
         timelineCueDragUndoSnapshot = nil
         textEditUndoBurst = nil
+        if playback.isLooping || playback.isReviewing {
+            playback.seek(to: playback.currentTime, pause: true)
+        }
+        if editingSpeakerCueID != nil {
+            cancelSpeakerEdit()
+        }
         slot.cues = snapshot.cues
+        slot.originalCues = snapshot.originalCues
         batchCueIDs = snapshot.batchCueIDs.intersection(Set(snapshot.cues.map(\.id)))
         isBatchSelecting = !batchCueIDs.isEmpty
         slot.speakerColors = snapshot.speakerColors
